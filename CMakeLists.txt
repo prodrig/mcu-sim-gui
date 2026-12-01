@@ -180,6 +180,8 @@ qt_add_library(construccion STATIC
     src/construccion/valida.cpp
     src/construccion/abre.h
     src/construccion/abre.cpp
+    src/construccion/sistema.h
+    src/construccion/sistema.cpp
 )
 target_include_directories(construccion PUBLIC src/construccion)
 target_link_libraries(construccion PUBLIC trazado Qt6::Core Qt6::Gui Qt6::Svg)
@@ -188,6 +190,10 @@ target_link_libraries(construccion PUBLIC trazado Qt6::Core Qt6::Gui Qt6::Svg)
 qt_add_library(construccion_ui STATIC
     src/construccion/lienzo.h
     src/construccion/lienzo.cpp
+    src/construccion/lienzo_sistema.h
+    src/construccion/lienzo_sistema.cpp
+    src/construccion/panel_sistema.h
+    src/construccion/panel_sistema.cpp
     src/construccion/panel_biblioteca.h
     src/construccion/panel_biblioteca.cpp
     src/construccion/panel_propiedades.h
@@ -303,7 +309,8 @@ if(BUILD_TESTING)
     # (comun.h trae el modelo falso de las otras pruebas, que usa QtNetwork)
     prueba(prueba_build      tests/prueba_build.cpp      construccion_ui)
     prueba(prueba_reabre     tests/prueba_reabre.cpp     construccion)
-    foreach(_p prueba_biblioteca prueba_redes prueba_exporta prueba_build prueba_reabre)
+    prueba(prueba_sistema    tests/prueba_sistema.cpp    construccion)
+    foreach(_p prueba_biblioteca prueba_redes prueba_exporta prueba_build prueba_reabre prueba_sistema)
         target_link_libraries(${_p} PRIVATE Qt6::Network)
     endforeach()
     # La plantilla de configuracion se lee de las fuentes
@@ -339,6 +346,9 @@ if(BUILD_TESTING)
     set_tests_properties(exporta PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
     add_test(NAME reabre COMMAND prueba_reabre)
     set_tests_properties(reabre PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+    add_test(NAME sistema COMMAND prueba_sistema)
+    set_tests_properties(sistema PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+                         SKIP_RETURN_CODE 77 TIMEOUT 600)
     add_test(NAME build COMMAND prueba_build)
     set_tests_properties(build PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
                          SKIP_RETURN_CODE 77 TIMEOUT 900)

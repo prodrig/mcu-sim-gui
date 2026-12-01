@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGraphicsItem>
+#include <QDir>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QTemporaryDir>
@@ -20,6 +21,8 @@
 #include "biblioteca.h"
 #include "comun.h"
 #include "lienzo.h"
+#include "lienzo_sistema.h"
+#include "sistema.h"
 #include "panel_biblioteca.h"
 #include "ventana_build.h"
 
@@ -28,7 +31,7 @@ using prueba::comprueba;
 
 namespace {
 
-QGraphicsItem* item_con(Lienzo* l, int rol, const QVariant& v)
+QGraphicsItem* item_con(QGraphicsView* l, int rol, const QVariant& v)
 {
     for (QGraphicsItem* it : l->scene()->items())
         if (it->data(rol) == v) return it;
@@ -36,7 +39,7 @@ QGraphicsItem* item_con(Lienzo* l, int rol, const QVariant& v)
 }
 
 // Un clic de verdad, con Ctrl, en el terminal `ref`
-bool ctrl_clic(Lienzo* l, const QString& ref)
+bool ctrl_clic(QGraphicsView* l, const QString& ref)
 {
     QGraphicsItem* t = item_con(l, 1, ref);
     if (!t) return false;
@@ -164,7 +167,8 @@ int main(int argc, char** argv)
     comprueba(d.conexiones == antes.conexiones, "y las mismas conexiones");
 
     std::printf("== una placa del repositorio, sin <build>\n");
-    comprueba(v.abre(src + "/placas/servo_sg90.xml", &e), "servo_sg90 se reconstruye " + e.toStdString());
+    comprueba(v.abre(src + "/placas/servo_sg90.xml", &e, VentanaBuild::Reconstruir),
+              "servo_sg90 se reconstruye " + e.toStdString());
     comprueba(!v.deshacer()->isClean() && v.ruta().isEmpty(), "y queda por exportar");
 
     std::printf("== borrar\n");
@@ -172,5 +176,105 @@ int main(int argc, char** argv)
     l->elige_instancia("LD1");
     comprueba(l->borra() && v.documento().instancias.size() == 1 && v.documento().conexiones.isEmpty(),
               "borrar LD1 se lleva sus conexiones");
+
+    std::printf("== un sistema nuevo (G12)\n");
+    v.nuevo_sistema();
+    LienzoSistema* ls = v.lienzo_sistema();
+    comprueba(v.modo() == VentanaBuild::EnSistema && v.sistema().placas.isEmpty(), "vacío, en el lienzo de sistemas");
+    const Entrada* nucleo = entrada(v, Entrada::Tarjeta, "nucleo_f446re");
+    const Entrada* servo = entrada(v, Entrada::Tarjeta, "servo_sg90");
+    const Entrada* shield = entrada(v, Entrada::Tarjeta, "shield_leds");
+    comprueba(nucleo && servo && shield, "las tarjetas, en la biblioteca");
+    comprueba(ls->coloca(*nucleo, {0, 0}, "N") == "N" && ls->coloca(*servo, {140, 0}, "S") == "S" &&
+                  ls->coloca(*shield, {0, 120}, "H") == "H",
+              "la Nucleo, el servo y el shield, colocados");
+    comprueba(ls->coloca(*led, {0, 0}, "L").isEmpty(), "un LED no: en un sistema van placas");
+    comprueba(ls->coloca(*servo, {0, 0}, "A/B").isEmpty() && ls->coloca(*servo, {0, 0}, "N").isEmpty(),
+              "ni un id con «/», ni uno repetido");
+    comprueba(item_con(ls, 1, "N/CN9.6") && item_con(ls, 1, "S/P1.PWM"), "con sus pines, del dibujo");
+    comprueba(ctrl_clic(ls, "S/P1.PWM") && ctrl_clic(ls, "N/CN9.6") && ls->pines_elegidos().size() == 2,
+              "Ctrl+clic en S/P1.PWM y N/CN9.6");
+    comprueba(ls->une(false) && v.sistema().hilos.size() == 1 && v.sistema().hilos[0].a == "S/P1.PWM",
+              "unidos: un hilo");
+    ls->elige_pin("S/P1.VCC");
+    ls->elige_pin("N/CN6.5");
+    comprueba(ls->une(true) && v.sistema().ruta("hilo S/P1.VCC N/CN6.5"), "en tramos: el hilo y su <ruta>");
+    ls->elige_pin("S/P1.GND");
+    ls->elige_pin("N/CN6.7");
+    ls->une(false);
+    ls->elige_pin("H/J5.1");
+    ls->elige_pin("N/CN5.1");
+    comprueba(ls->acopla() && v.sistema().acoples.size() == 1 &&
+                  v.sistema().acoples[0].conectores == QStringList({"H/J5", "N/CN5"}),
+              "acoplar: un pin de cada conector, y los conectores enteros");
+    ls->elige_pin("H/J6.1");
+    ls->elige_pin("N/CN6.1");
+    ls->acopla();
+    ls->elige_pin("H/J8.1");
+    ls->elige_pin("N/CN8.1");
+    ls->acopla();
+    ls->elige_pin("H/J9.1");
+    ls->elige_pin("N/CN9.1");
+    ls->acopla();
+    comprueba(v.sistema().acoples.size() == 4, "los cuatro del shield");
+    ls->elige_pin("N/CN9.2");
+    ls->elige_pin("H/J9.2");
+    comprueba(!ls->acopla(), "un conector va en un acople solo");
+    ls->olvida_pines();
+    ls->elige_placa("S");
+    comprueba(ls->gira() && v.sistema().placa("S")->giro == 90, "girar el servo");
+    v.deshacer()->undo();
+    comprueba(!v.sistema().placa("S")->giro, "deshacer");
+    ls->elige_linea("hilo S/P1.GND N/CN6.7");
+    comprueba(ls->alterna_visible() && v.sistema().ocultas.contains("hilo S/P1.GND N/CN6.7"), "ocultar un hilo");
+    QGraphicsItem* ts = item_con(ls, 0, "S");
+    ts->setPos(5, 2);
+    ls->suelta_placas();
+    comprueba(v.sistema().placa("S")->pos == QPointF(145, 2), "mover el servo");
+    const QString sdir = tmp.path() + "/sistemas";
+    QDir().mkpath(sdir);
+    const QString rs = sdir + "/servo_y_shield.xml";
+    comprueba(v.exporta_a(rs), "se guarda" + std::string(v.config().mcu_sim.isEmpty() ? "" : ", validado"));
+    QFile fs(rs);
+    fs.open(QIODevice::ReadOnly);
+    const QString ts_ = QString::fromUtf8(fs.readAll());
+    fs.close();
+    comprueba(ts_.contains("fichero=\"" + QDir(sdir).relativeFilePath(src + "/placas/servo_sg90.xml") + "\"") &&
+                  ts_.count("<hilo ") == 3 && ts_.count("<acopla ") == 4 && ts_.contains("<ruta ") &&
+                  ts_.contains("visible=\"no\""),
+              "con sus ficheros relativos, 3 hilos, 4 acoples, la ruta y la línea oculta");
+    comprueba(v.abre(rs, &e) && v.modo() == VentanaBuild::EnSistema && v.sistema().placas.size() == 3,
+              "y se reabre " + e.toStdString());
+    comprueba(v.exporta_a(rs), "guardado otra vez sin cambios");
+    fs.open(QIODevice::ReadOnly);
+    comprueba(QString::fromUtf8(fs.readAll()) == ts_, "los mismos bytes");
+    fs.close();
+
+    std::printf("== un sistema del repositorio\n");
+    comprueba(v.abre(src + "/placas/nucleo_f446re_servo.xml", &e) && v.sistema().placas.size() == 4 &&
+                  item_con(ls, 0, "T") && item_con(ls, 1, "T/P1.SCK"),
+              "nucleo_f446re_servo: sus cuatro tarjetas, con sus pines " + e.toStdString());
+    if (!qEnvironmentVariableIsEmpty("PRUEBA_CAPTURA")) {
+        ls->ajusta_vista();
+        ls->elige_linea("hilo T/P1.SCK N/CN5.6");
+        for (int i = 0; i < 50; ++i) QApplication::processEvents();
+        v.grab().save(qEnvironmentVariable("PRUEBA_CAPTURA").replace(".png", "_sistema.png"));
+    }
+    ls->elige_placa("K");
+    ls->gira();
+    const QString otra = sdir + "/copia.xml";
+    comprueba(v.exporta_a(otra), "girado K, se guarda en otra carpeta");
+    fs.setFileName(otra);
+    fs.open(QIODevice::ReadOnly);
+    const QString co = QString::fromUtf8(fs.readAll());
+    comprueba(co.contains("UNA NUCLEO-F446RE CON UN SERVO") && co.contains("<!-- D2,  PA10 -->") &&
+                  co.contains("giro=\"90\"") &&
+                  co.contains("fichero=\"" + QDir(sdir).relativeFilePath(src + "/placas/ky040.xml") + "\""),
+              "con sus comentarios, el giro y los ficheros relativos a la carpeta nueva");
+
+    std::printf("== una placa sin <build>, como sistema\n");
+    comprueba(v.abre(src + "/placas/servo_sg90.xml", &e, VentanaBuild::ComoSistema) &&
+                  v.modo() == VentanaBuild::EnSistema && v.sistema().placas.size() == 1,
+              "servo_sg90: un sistema de una tarjeta");
     return prueba::resultado();
 }
