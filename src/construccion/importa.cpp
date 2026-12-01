@@ -35,18 +35,22 @@ PlacaLeida lee_placa(const QString& texto_original, QString* error)
                                     QRegularExpression::DotMatchesEverythingOption));
     QXmlStreamReader x(texto);
     int prof = 0;
+    bool en_build = false;          // el <build> lo lee abre.cpp
     PlacaLeida::Componente* co = nullptr;
     while (!x.atEnd()) {
         x.readNext();
         if (x.isEndElement()) {
             --prof;
             if (x.name() == QLatin1String("componente")) co = nullptr;
+            if (prof == 1) en_build = false;
             continue;
         }
         if (!x.isStartElement()) continue;
         ++prof;
         const auto at = x.attributes();
         const QString n = x.name().toString();
+        if (prof == 2 && n == QLatin1String("build")) en_build = true;
+        if (en_build) continue;
         if (prof == 1) {
             if (n != QLatin1String("placa")) {
                 if (error) *error = QStringLiteral("la raíz no es <placa>");

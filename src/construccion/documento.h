@@ -41,6 +41,9 @@ struct Instancia {
     bool    detalle = false;         // MCU: dibujo detallado o simple
     QMap<QString, QString> atributos;    // los escritos
     int     n_serie = 8;             // cuántos de una serie abierta (d0..d7)
+    // Sus terminales, si la biblioteca no conoce el tipo (G11: la fuente ya no
+    // está): los de sus <pin>, y se dibuja con el glifo genérico
+    QStringList sueltos;
     bool operator==(const Instancia& o) const;
 };
 
@@ -62,6 +65,14 @@ struct Documento {
     QVector<Instancia> instancias;
     QVector<Conexion>  conexiones;
     QStringList bus;                 // un terminal de cada red que es bus
+    // Los comentarios escritos a mano (G11, §3.5): el de cabecera, entre la
+    // declaración XML y <placa>, tal cual; y el que va justo encima de un
+    // <mcu>, un <nodo>, un <componente> o el <build>, con las líneas en
+    // blanco de antes, por su clave: "mcu:u0", "nodo:n_x", "componente:LD2",
+    // "build". Sin cabecera propia, se escribe la de mcu-sim-build
+    bool    cabecera_propia = false;
+    QString cabecera;
+    QMap<QString, QString> prefijos;
 
     int indice(const QString& id) const;
     Instancia* instancia(const QString& id);

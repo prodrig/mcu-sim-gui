@@ -30,6 +30,10 @@ struct Dibujo {
     const Ancla* ancla(const QString& t) const;
 };
 
+// El dibujo de una pieza que la biblioteca no tiene (G11, §7): una caja roja
+// discontinua con el tipo y los terminales a la izquierda
+Dibujo glifo_generico(const QString& tipo, const QStringList& terminales);
+
 class Catalogo {
 public:
     explicit Catalogo(const Biblioteca* b) : bib_(b) {}

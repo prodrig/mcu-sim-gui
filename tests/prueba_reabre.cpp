@@ -1,0 +1,214 @@
+// =============================================================================
+// prueba_reabre.cpp — Reabrir una placa hecha con mcu-sim-build (G11 de
+// doc/analisis_build.md, §3.5 y §7)
+//
+// Una placa exportada, abierta y exportada otra vez sin tocarla, da los
+// mismos bytes. Y editada a mano después: los comentarios de cabecera y los
+// de justo encima de un elemento viajan con él (también al renombrarlo); el
+// de otro sitio se anuncia y se pierde; un <componente> sin <instancia> va a
+// la bandeja, unido como dice el XML; una <instancia> sin <componente> se
+// descarta; las uniones las manda el XML; y una fuente que la biblioteca no
+// tiene se dibuja con la pieza de su tipo o, si tampoco, con el glifo
+// genérico.
+// =============================================================================
+#include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+
+#include "abre.h"
+#include "biblioteca.h"
+#include "catalogo.h"
+#include "comun.h"
+#include "exporta_placa.h"
+#include "redes.h"
+#include "valida.h"
+
+using namespace mcusim::build;
+using prueba::comprueba;
+
+namespace {
+Instancia pieza(const Catalogo& c, Entrada::Clase k, const QString& tipo, const QString& id, QPointF p)
+{
+    Instancia i = c.nueva(*c.biblioteca()->busca(k, tipo));
+    i.id = id;
+    i.pos = p;
+    return i;
+}
+Conexion con(const QString& a, const QString& b)
+{
+    Conexion x;
+    x.a = a;
+    x.b = b;
+    return x;
+}
+QString texto(const Documento& d, const Catalogo& c) { return xml_placa(d, c, calcula_redes(d, c)); }
+bool tiene(const Documento& d, const QString& a, const QString& b)
+{
+    for (const Conexion& k : d.conexiones)
+        if ((k.a == a && k.b == b) || (k.a == b && k.b == a)) return true;
+    return false;
+}
+// Sustituye una vez, y dice si estaba
+bool cambia(QString& t, const QString& de, const QString& a)
+{
+    const int i = int(t.indexOf(de));
+    if (i < 0) return false;
+    t.replace(i, de.size(), a);
+    return true;
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    QCoreApplication app(argc, argv);
+    const QString src = qEnvironmentVariable("MCU_SIM_SRC");
+    const QString sim = qEnvironmentVariable("MCU_SIM");
+    if (src.isEmpty() || !QFileInfo(src + "/biblioteca/piezas/Led.pieza.xml").exists()) {
+        std::printf("  [SALTA] sin MCU_SIM_SRC\n");
+        return 77;
+    }
+    QTemporaryDir tmp;
+    Biblioteca bi(tmp.path() + "/datos");
+    bi.anade_carpeta(src + "/biblioteca");
+    bi.abre();
+    Catalogo c(&bi);
+
+    Documento d;
+    d.nombre = QStringLiteral("dos-leds");
+    Instancia u = pieza(c, Entrada::Mcu, "STM32F446RE", "u0", {30, 30});
+    d.instancias << u << pieza(c, Entrada::Pieza, "Led", "LD1", {70, 20})
+                 << pieza(c, Entrada::Pieza, "Led", "LD2", {70, 40});
+    const QString vss = c.posicion_mcu(u, "VSS");
+    const QString pa5 = c.posicion_mcu(u, "PA5"), pa6 = c.posicion_mcu(u, "PA6"),
+                  pa7 = c.posicion_mcu(u, "PA7");
+    d.conexiones << con("LD1.anodo", "u0." + pa5) << con("LD1.catodo", "u0." + vss)
+                 << con("LD2.anodo", "u0." + pa6) << con("LD2.catodo", "LD1.catodo");
+    const QString original = texto(d, c);
+
+    std::printf("== sin tocarla\n");
+    {
+        const Abierta a = abre_placa(original, c);
+        comprueba(a.vale() && a.avisos.isEmpty() && a.bandeja.isEmpty() && a.perdidos.isEmpty(),
+                  "se abre sin avisos (" + a.avisos.join("; ").toStdString() + ")");
+        comprueba(texto(a.doc, c) == original, "y exportada otra vez da los mismos bytes");
+        comprueba(!a.doc.cabecera_propia && a.doc.prefijos.isEmpty(),
+                  "la cabecera y el comentario del <build> son los de siempre: no se guardan");
+    }
+
+    std::printf("== los comentarios (§3.5)\n");
+    QString t = original;
+    const int fin_cab = int(t.indexOf("<placa"));
+    const int ini_cab = int(t.indexOf("?>\n")) + 3;
+    t.replace(ini_cab, fin_cab - ini_cab, "<!-- Mi placa: dos LED, a mano -->\n\n");
+    comprueba(cambia(t, "  <componente tipo=\"Led\" id=\"LD1\">",
+                     "\n  <!-- LD1: el verde.\n       Con su resistencia de 330. -->\n"
+                     "  <componente tipo=\"Led\" id=\"LD1\">"),
+              "(se añade un comentario encima de LD1)");
+    comprueba(cambia(t, "    <pin nombre=\"catodo\"", "    <!-- este se pierde -->\n    <pin nombre=\"catodo\""),
+              "(y otro dentro de LD1)");
+    comprueba(cambia(t, "<mcu tipo=\"STM32F446RE\" id=\"u0\"/>",
+                     "<mcu tipo=\"STM32F446RE\" id=\"u0\"/>\n\n  <!-- suelto, con una línea en blanco debajo -->\n"),
+              "(y uno suelto, separado de lo de abajo)");
+    {
+        const Comentarios cm = comentarios_de(t);
+        comprueba(cm.cabecera == "<!-- Mi placa: dos LED, a mano -->\n\n", "la cabecera, tal cual");
+        comprueba(cm.prefijos.value("componente:LD1").contains("el verde") &&
+                      cm.prefijos.value("componente:LD1").startsWith("\n") &&
+                      cm.prefijos.value("componente:LD1").endsWith("Con su resistencia de 330. -->\n"),
+                  "el de encima de LD1, con su línea en blanco de antes");
+        comprueba(cm.prefijos.contains("build"), "el del <build>, también");
+        comprueba(cm.perdidos.size() == 2 && cm.perdidos.filter("este se pierde").size() == 1 &&
+                      cm.perdidos.filter("suelto").size() == 1,
+                  "y se pierden dos: el de dentro y el suelto (" + cm.perdidos.join(" | ").toStdString() + ")");
+    }
+    const Abierta a1 = abre_placa(t, c);
+    comprueba(a1.vale() && a1.perdidos.size() == 2 && !a1.avisos.filter("se pierden").isEmpty(),
+              "al abrirla, se dice qué comentarios se pierden");
+    const QString t1 = texto(a1.doc, c);
+    comprueba(t1.contains("<!-- Mi placa: dos LED, a mano -->\n\n<placa nombre=\"dos-leds\">"),
+              "exportada: la cabecera, tal cual");
+    comprueba(t1.contains("\n  <!-- LD1: el verde.\n       Con su resistencia de 330. -->\n  <componente tipo=\"Led\" id=\"LD1\">"),
+              "el de LD1, encima de LD1");
+    comprueba(!t1.contains("este se pierde") && !t1.contains("suelto"), "los otros dos, no");
+    {
+        const Abierta a2 = abre_placa(t1, c);
+        comprueba(a2.avisos.isEmpty() && texto(a2.doc, c) == t1, "y reabierta, los mismos bytes");
+        Documento r = a2.doc;
+        r.renombra("LD1", "LD5");
+        comprueba(texto(r, c).contains("Con su resistencia de 330. -->\n  <componente tipo=\"Led\" id=\"LD5\">"),
+                  "renombrar LD1 a LD5: el comentario viaja con él");
+        r.quita("LD5");
+        comprueba(!texto(r, c).contains("el verde"), "y borrarlo se lo lleva");
+    }
+
+    std::printf("== editada a mano: el XML manda\n");
+    QString m = t1;
+    // LD2 se quita del XML y queda su <instancia>; LD9 se añade sin
+    // <instancia>; el ánodo de LD1 pasa de PA5 a PA7
+    const int i2 = int(m.indexOf("  <componente tipo=\"Led\" id=\"LD2\">"));
+    const int f2 = int(m.indexOf("</componente>\n", i2)) + 14;
+    m.remove(i2, f2 - i2);
+    comprueba(cambia(m, "<pin nombre=\"anodo\" nodo=\"PA5\"/>", "<pin nombre=\"anodo\" nodo=\"PA7\"/>"),
+              "(LD1.anodo a PA7, a mano)");
+    comprueba(cambia(m, "\n  <!-- Lo que sigue",
+                     "  <componente tipo=\"Led\" id=\"LD9\" vf=\"3.1\">\n"
+                     "    <pin nombre=\"anodo\" nodo=\"PA6\"/>\n  </componente>\n\n  <!-- Lo que sigue"),
+              "(LD9, a mano, sin <instancia>)");
+    const Abierta a3 = abre_placa(m, c);
+    const Documento& d3 = a3.doc;
+    comprueba(a3.vale(), "se abre: " + a3.error.toStdString());
+    comprueba(!d3.instancia("LD2") && !a3.avisos.filter("LD2: tiene <instancia>").isEmpty(),
+              "la <instancia> de LD2, sin su <componente>: se descarta, y se dice");
+    comprueba(a3.bandeja == QStringList{"LD9"} && d3.instancia("LD9") &&
+                  d3.instancia("LD9")->atributos.value("vf") == "3.1",
+              "LD9 va a la bandeja, con sus atributos");
+    comprueba(d3.instancia("LD9") && d3.instancia("LD9")->pos.x() < marco_efectivo(a1.doc, c).left(),
+              "a la izquierda del marco");
+    comprueba(tiene(d3, "LD9.anodo", "u0." + pa6), "y unida a PA6, como dice su <pin>");
+    comprueba(!tiene(d3, "LD1.anodo", "u0." + pa5) && tiene(d3, "LD1.anodo", "u0." + pa7),
+              "LD1.anodo: fuera la conexión a PA5, y una nueva a PA7");
+    comprueba(!a3.avisos.filter("se quitan").isEmpty() && !a3.avisos.filter("se añaden").isEmpty(),
+              "y se dice");
+    const QString t3 = texto(d3, c);
+    comprueba(t3.contains("<instancia id=\"LD9\"") && !t3.contains("id=\"LD2\""),
+              "exportada: LD9 con su <instancia>, LD2 en ningún sitio");
+    {
+        const Abierta a4 = abre_placa(t3, c);
+        comprueba(a4.avisos.isEmpty() && a4.bandeja.isEmpty() && texto(a4.doc, c) == t3,
+                  "y reabierta, ya sin avisos y con los mismos bytes");
+    }
+    if (!sim.isEmpty()) {
+        const QString r = tmp.path() + "/a_mano.xml";
+        QFile f(r);
+        f.open(QIODevice::WriteOnly);
+        f.write(t3.toUtf8());
+        f.close();
+        const Validacion v = valida_fichero(sim, r);
+        if (!comprueba(v.valida, "mcu-sim la valida")) std::printf("%s\n", qPrintable(v.texto()));
+    }
+
+    std::printf("== fuentes que ya no están\n");
+    {
+        QString x = t1;
+        comprueba(cambia(x, "fuente=\"piezas/Led\"", "fuente=\"piezas/LedViejo\""), "(una fuente cambiada)");
+        const Abierta a = abre_placa(x, c);
+        comprueba(a.vale() && a.doc.instancia("LD1") && a.doc.instancia("LD1")->fuente == "piezas/Led" &&
+                      !a.avisos.filter("se usa piezas/Led").isEmpty(),
+                  "una fuente que no está: la pieza de su tipo, y se dice");
+        QString y = t1;
+        comprueba(cambia(y, "<componente tipo=\"Led\" id=\"LD1\">", "<componente tipo=\"Cosa\" id=\"LD1\">"),
+                  "(un tipo que la biblioteca no tiene)");
+        const Abierta b = abre_placa(y, c);
+        const Instancia* i = b.doc.instancia("LD1");
+        comprueba(b.vale() && i && i->sueltos == QStringList({"anodo", "catodo"}) &&
+                      !b.avisos.filter("glifo genérico").isEmpty(),
+                  "un tipo que no está: el glifo genérico, con los terminales de sus <pin>");
+        const Dibujo g = i ? c.dibujo(*i) : Dibujo();
+        comprueba(g.valido() && g.anclas.size() == 2 && g.ancla("catodo"), "que se dibuja, con un ancla por terminal");
+        comprueba(i && tiene(b.doc, "LD1.anodo", "u0." + pa5), "y unido como antes");
+        const Abierta mal = abre_placa(QString(t1).replace("tipo=\"STM32F446RE\"", "tipo=\"STM32F999ZZ\""), c);
+        comprueba(!mal.vale(), "un MCU que no está, no se abre: " + mal.error.toStdString());
+    }
+    return prueba::resultado();
+}

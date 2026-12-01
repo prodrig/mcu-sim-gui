@@ -40,6 +40,15 @@ QString contenido(const QString& svg, const QString& id)
 
 } // namespace
 
+QString cabecera_por_omision(const QString& nombre)
+{
+    return QStringLiteral("<!-- %1: placa hecha con %2 (doc/analisis_build.md de mcu-sim).\n"
+                          "     Al reabrirla, el lienzo sale del <build>. Se conservan este comentario\n"
+                          "     y el que se escriba justo encima de un <mcu>, un <nodo>, un\n"
+                          "     <componente> o el <build>; los <pin> y los <nodo> se vuelven a\n"
+                          "     calcular de las conexiones. -->\n").arg(esc(nombre), QLatin1String(PROGRAMA));
+}
+
 QRectF caja_instancia(const Instancia& i, const Catalogo& c)
 {
     const QSizeF t = c.dibujo(i).tam * i.escala;
@@ -61,15 +70,15 @@ QString xml_placa(const Documento& d, const Catalogo& c, const Redes& r)
 {
     QString o;
     o += QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-    o += QStringLiteral("<!-- %1: placa hecha con %2 (doc/analisis_build.md de mcu-sim).\n"
-                        "     Al reabrirla, el lienzo sale del <build>; los <pin> y los <nodo> se\n"
-                        "     vuelven a calcular de las conexiones: lo que se cambie a mano fuera\n"
-                        "     del <build> y de los atributos se pierde al exportarla otra vez. -->\n").arg(esc(d.nombre), QLatin1String(PROGRAMA));
+    o += d.cabecera_propia ? d.cabecera : cabecera_por_omision(d.nombre);
     o += QStringLiteral("<placa nombre=\"%1\">\n").arg(esc(d.nombre));
+    auto prefijo = [&](const QString& k) { return d.prefijos.value(k); };
     for (const Instancia& i : d.instancias)
         if (i.clase == Instancia::Mcu)
-            o += QStringLiteral("  <mcu tipo=\"%1\" id=\"%2\"/>\n").arg(esc(i.tipo), esc(i.id));
+            o += prefijo(QStringLiteral("mcu:") + i.id) +
+                 QStringLiteral("  <mcu tipo=\"%1\" id=\"%2\"/>\n").arg(esc(i.tipo), esc(i.id));
     for (const NodoDeclarado& nd : r.nodos) {
+        o += prefijo(QStringLiteral("nodo:") + nd.id);
         o += QStringLiteral("  <nodo id=\"%1\"").arg(esc(nd.id));
         if (!nd.une.isEmpty()) o += QStringLiteral(" une=\"%1\"").arg(esc(nd.une.join(QLatin1Char(' '))));
         if (nd.externo) o += QStringLiteral(" externo=\"si\"");
@@ -79,6 +88,7 @@ QString xml_placa(const Documento& d, const Catalogo& c, const Redes& r)
     for (const Instancia& i : d.instancias) {
         if (i.clase == Instancia::Mcu) continue;
         const FichaPieza* f = c.pieza(i.tipo);
+        o += prefijo(QStringLiteral("componente:") + i.id);
         o += QStringLiteral("  <componente tipo=\"%1\" id=\"%2\"").arg(esc(i.tipo), esc(i.id));
         for (auto it = i.atributos.cbegin(); it != i.atributos.cend(); ++it) {
             const Atributo* a = f ? f->atributo(it.key()) : nullptr;
@@ -99,8 +109,8 @@ QString xml_placa(const Documento& d, const Catalogo& c, const Redes& r)
     }
     // El <build> (§7): lo que solo usa mcu-sim-build
     const QRectF m = marco_efectivo(d, c);
-    o += QStringLiteral("\n  <!-- Lo que sigue solo lo usa mcu-sim-build: mcu-sim lo comprueba y no lo\n"
-                        "       manda nunca a la ventana -->\n");
+    o += d.prefijos.contains(QStringLiteral("build")) ? prefijo(QStringLiteral("build"))
+                                                       : QString::fromLatin1(PREFIJO_BUILD);
     o += QStringLiteral("  <build version=\"1\" programa=\"%1\">\n").arg(QLatin1String(PROGRAMA));
     o += QStringLiteral("    <marco x=\"%1\" y=\"%2\" ancho=\"%3\" alto=\"%4\"/>\n")
              .arg(n(m.x()), n(m.y()), n(m.width()), n(m.height()));

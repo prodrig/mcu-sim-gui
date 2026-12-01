@@ -119,9 +119,20 @@ int main(int argc, char** argv)
                 }
         }
         if (!sim.isEmpty()) {
-            const Validacion v = valida_fichero(sim, ruta);
+            // mcu-sim la valida, y su netlist -el de verdad, ya montada- es el
+            // de la original (`--netlist`, nodo a nodo)
+            const Validacion v = valida_fichero(sim, ruta, 60000, true);
             if (!comprueba(v.valida, nombre.toStdString() + ": mcu-sim la valida"))
                 std::printf("%s\n", qPrintable(v.texto()));
+            const Validacion o = valida_fichero(sim, src + "/placas/" + fn, 60000, true);
+            if (!comprueba(!o.redes.isEmpty() && o.redes == v.redes,
+                           nombre.toStdString() + ": mcu-sim da el mismo netlist (" +
+                               std::to_string(o.redes.size()) + " nodos)")) {
+                for (const QString& r : o.redes)
+                    if (!v.redes.contains(r)) std::printf("       solo en la original: %s\n", qPrintable(r));
+                for (const QString& r : v.redes)
+                    if (!o.redes.contains(r)) std::printf("       solo en la exportada: %s\n", qPrintable(r));
+            }
         }
         hechas << nombre;
     }

@@ -91,6 +91,7 @@ private:
     QPlainTextEdit* log_;
     QUndoStack* pila_;
     QString ruta_;
+    QStringList perdidos_;     // los comentarios que se pierden al exportar (G11)
     QAction *a_unir_curva_, *a_unir_tramos_, *a_girar_, *a_borrar_, *a_trazado_, *a_visible_, *a_ocultas_;
     bool poniendo_ = false;
 };

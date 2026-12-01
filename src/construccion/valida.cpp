@@ -8,16 +8,16 @@
 
 namespace mcusim::build {
 
-Validacion valida_fichero(const QString& mcu_sim, const QString& ruta_xml, int ms)
+Validacion valida_fichero(const QString& mcu_sim, const QString& ruta_xml, int ms, bool netlist)
 {
     Validacion v;
     if (mcu_sim.isEmpty()) {
-        v.lineas << QStringLiteral("No se sabe dónde está mcu-sim: dilo en Biblioteca > mcu-sim.");
+        v.lineas << QStringLiteral("No se sabe dónde está mcu-sim: dilo en Archivo > Ajustes.");
         return v;
     }
     QProcess p;
     p.setProcessChannelMode(QProcess::MergedChannels);
-    p.start(mcu_sim, {ruta_xml, QStringLiteral("--valida")});
+    p.start(mcu_sim, {ruta_xml, netlist ? QStringLiteral("--netlist") : QStringLiteral("--valida")});
     if (!p.waitForStarted(10000)) {
         v.lineas << QStringLiteral("No se puede ejecutar %1").arg(mcu_sim);
         return v;
@@ -36,6 +36,10 @@ Validacion valida_fichero(const QString& mcu_sim, const QString& ruta_xml, int m
         if (t.isEmpty() || t.contains(QLatin1String("SystemC")) || t.contains(QLatin1String("Copyright")) ||
             t.contains(QLatin1String("ALL RIGHTS")) || t.startsWith(QLatin1String("Info:")))
             continue;
+        if (t.startsWith(QLatin1String("[red] "))) {
+            v.redes << t.mid(6);
+            continue;
+        }
         v.lineas << l;
     }
     return v;

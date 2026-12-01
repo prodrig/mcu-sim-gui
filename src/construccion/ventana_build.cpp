@@ -312,6 +312,7 @@ void VentanaBuild::actualiza_acciones()
 void VentanaBuild::nuevo()
 {
     ruta_.clear();
+    perdidos_.clear();
     pila_->clear();
     lienzo_->olvida_terminales();
     pon(Documento());
@@ -356,15 +357,22 @@ bool VentanaBuild::abre(const QString& ruta, QString* error)
     const QString t = QString::fromUtf8(f.readAll());
     QString e;
     Documento d;
+    QStringList avisos;
     if (tiene_build(t)) {
-        d = abre_build(t, *cat_, &e);
+        const Abierta ab = abre_placa(t, *cat_);
+        e = ab.error;
+        d = ab.doc;
+        avisos = ab.avisos;
+        perdidos_ = ab.perdidos;
     } else {
-        // Una placa que no salió de aquí: se reconstruye en rejilla
+        // Una placa que no salió de aquí: se reconstruye en rejilla, sin su
+        // dibujo ni sus comentarios (D3-C: no se editan; ver abre_dialogo)
         const PlacaLeida p = lee_placa(t, &e);
         if (e.isEmpty()) d = reconstruye(p, *cat_, &e);
         if (!d.instancias.isEmpty())
             dice(QStringLiteral("%1 no se hizo con mcu-sim-build: se reconstruye, con las piezas en rejilla")
                      .arg(QFileInfo(ruta).fileName()));
+        perdidos_.clear();
     }
     if (d.instancias.isEmpty()) {
         if (error) *error = e.isEmpty() ? QStringLiteral("la placa no tiene nada que dibujar") : e;
@@ -373,10 +381,13 @@ bool VentanaBuild::abre(const QString& ruta, QString* error)
     pila_->clear();
     lienzo_->olvida_terminales();
     pon(d);
-    // Una reconstruida no se ha exportado: se queda con cambios y sin ruta
+    for (const QString& a : avisos) dice(QStringLiteral("%1: %2").arg(QFileInfo(ruta).fileName(), a));
+    // Una reconstruida no se ha exportado: se queda con cambios y sin ruta.
+    // Una propia que se ha tenido que arreglar al abrirla, con cambios
     if (tiene_build(t)) {
         ruta_ = ruta;
-        pila_->setClean();
+        if (avisos.isEmpty()) pila_->setClean();
+        else pila_->resetClean();
     } else {
         ruta_.clear();
         pila_->resetClean();
@@ -433,6 +444,15 @@ bool VentanaBuild::exporta_a(const QString& ruta, bool pregunta)
     } else {
         dice(QStringLiteral("sin mcu-sim en los ajustes: se exporta sin validar"));
     }
+    if (!perdidos_.isEmpty() && pregunta) {
+        QMessageBox m(QMessageBox::Question, QStringLiteral("Exportar"),
+                      QStringLiteral("%1 comentarios de la placa no están justo encima de un <mcu>, un "
+                                     "<nodo>, un <componente> o el <build>, y se pierden. ¿Se exporta?")
+                          .arg(perdidos_.size()),
+                      QMessageBox::Yes | QMessageBox::No, this);
+        m.setDetailedText(perdidos_.join(QLatin1Char('\n')));
+        if (m.exec() != QMessageBox::Yes) return false;
+    }
     const QString e = exporta(d, *cat_, ruta);
     if (!e.isEmpty()) {
         dice(e, true);
@@ -440,6 +460,7 @@ bool VentanaBuild::exporta_a(const QString& ruta, bool pregunta)
         return false;
     }
     ruta_ = ruta;
+    perdidos_.clear();
     pila_->setClean();
     actualiza_titulo();
     dice(QStringLiteral("exportada: %1 y su .svg").arg(QDir::toNativeSeparators(ruta)));

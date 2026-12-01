@@ -8,7 +8,8 @@ bool Instancia::operator==(const Instancia& o) const
 {
     return clase == o.clase && id == o.id && fuente == o.fuente && tipo == o.tipo &&
            perfil == o.perfil && pos == o.pos && giro == o.giro && escala == o.escala &&
-           detalle == o.detalle && atributos == o.atributos && n_serie == o.n_serie;
+           detalle == o.detalle && atributos == o.atributos && n_serie == o.n_serie &&
+           sueltos == o.sueltos;
 }
 
 bool Conexion::operator==(const Conexion& o) const
@@ -39,7 +40,8 @@ const Instancia* Documento::instancia(const QString& id) const
 bool Documento::operator==(const Documento& o) const
 {
     return nombre == o.nombre && marco == o.marco && instancias == o.instancias &&
-           conexiones == o.conexiones && bus == o.bus;
+           conexiones == o.conexiones && bus == o.bus && cabecera_propia == o.cabecera_propia &&
+           cabecera == o.cabecera && prefijos == o.prefijos;
 }
 
 void Documento::quita(const QString& id)
@@ -51,6 +53,8 @@ void Documento::quita(const QString& id)
         if (id_de(conexiones[k].a) == id || id_de(conexiones[k].b) == id) conexiones.removeAt(k);
     for (int k = bus.size() - 1; k >= 0; --k)
         if (id_de(bus[k]) == id) bus.removeAt(k);
+    prefijos.remove(QStringLiteral("componente:") + id);
+    prefijos.remove(QStringLiteral("mcu:") + id);
 }
 
 void Documento::renombra(const QString& viejo, const QString& nuevo)
@@ -66,6 +70,11 @@ void Documento::renombra(const QString& viejo, const QString& nuevo)
         cambia(c.b);
     }
     for (QString& b : bus) cambia(b);
+    // El comentario de encima viaja con la pieza
+    for (const char* k : {"componente:", "mcu:"}) {
+        const QString de = QLatin1String(k) + viejo;
+        if (prefijos.contains(de)) prefijos.insert(QLatin1String(k) + nuevo, prefijos.take(de));
+    }
 }
 
 bool Documento::conectados(const QString& a, const QString& b) const

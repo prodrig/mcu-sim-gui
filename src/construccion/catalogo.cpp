@@ -1,5 +1,7 @@
 #include "catalogo.h"
 
+#include <algorithm>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -103,6 +105,37 @@ const Perfil* Catalogo::perfil(const QString& nombre) const
     return it->valido() ? &*it : nullptr;
 }
 
+Dibujo glifo_generico(const QString& tipo, const QStringList& terminales)
+{
+    // Una caja con el tipo, y los terminales a la izquierda, cada 2,54 mm
+    const int n = int(terminales.size());
+    const double paso = 25.4, ancho = 120, alto = std::max(60.0, paso * (n + 1));
+    Dibujo d;
+    d.tam = QSizeF(ancho / 10, alto / 10);
+    QString g;
+    for (int k = 0; k < n; ++k) {
+        const double y = paso * (k + 1);
+        g += QStringLiteral("    <rect id=\"$.%1\" x=\"0\" y=\"%2\" width=\"8\" height=\"8\" fill=\"#888\"/>\n"
+                            "    <text x=\"12\" y=\"%3\" font-size=\"9\" fill=\"#333\">%4</text>\n")
+                 .arg(terminales[k].toHtmlEscaped()).arg(y - 4).arg(y + 3).arg(terminales[k].toHtmlEscaped());
+        Ancla a;
+        a.terminal = terminales[k];
+        a.p = QPointF(4, y);
+        a.dir = QPointF(-1, 0);
+        d.anclas << a;
+    }
+    d.svg = QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.2\" baseProfile=\"tiny\" "
+                           "viewBox=\"0 0 %1 %2\" width=\"%3mm\" height=\"%4mm\">\n"
+                           "  <g id=\"$\">\n"
+                           "    <rect x=\"4\" y=\"2\" width=\"%5\" height=\"%6\" fill=\"#eee\" stroke=\"#c00\" "
+                           "stroke-width=\"2\" stroke-dasharray=\"6 4\"/>\n"
+                           "    <text x=\"%7\" y=\"%8\" font-size=\"11\" text-anchor=\"middle\" fill=\"#c00\">%9</text>\n"
+                           "%10  </g>\n</svg>\n")
+                .arg(ancho).arg(alto).arg(ancho / 10).arg(alto / 10).arg(ancho - 6).arg(alto - 4)
+                .arg(ancho / 2 + 10).arg(alto / 2 + 4).arg(tipo.toHtmlEscaped()).arg(g);
+    return d;
+}
+
 Dibujo Catalogo::dibujo(const Instancia& i) const
 {
     Dibujo d;
@@ -121,7 +154,7 @@ Dibujo Catalogo::dibujo(const Instancia& i) const
     }
     const FichaPieza* f = pieza(i.tipo);
     const Entrada* e = bib_ ? bib_->busca(Entrada::Pieza, i.tipo) : nullptr;
-    if (!f || !e) return d;
+    if (!f || !e) return glifo_generico(i.tipo, i.sueltos);
     auto it = formas_.find(i.tipo);
     if (it == formas_.end()) {
         const QString ruta = QFileInfo(e->ruta).dir().filePath(i.tipo + QStringLiteral(".forma.xml"));
@@ -144,7 +177,7 @@ QStringList Catalogo::terminales(const Instancia& i) const
         return out;
     }
     const FichaPieza* f = pieza(i.tipo);
-    return f ? terminales_de(*f, i.atributos, i.n_serie) : QStringList();
+    return f ? terminales_de(*f, i.atributos, i.n_serie) : i.sueltos;
 }
 
 QString Catalogo::nodo_mcu(const Instancia& i, const QString& n) const

@@ -25,6 +25,13 @@ namespace mcusim::build {
 
 inline constexpr const char* PROGRAMA = "mcu-sim-build 0.1.0";
 
+// Lo que se escribe, si la placa no trae los suyos (G11): el comentario de
+// cabecera y el que va justo encima del <build>
+QString cabecera_por_omision(const QString& nombre);
+inline constexpr const char* PREFIJO_BUILD =
+    "\n  <!-- Lo que sigue solo lo usa mcu-sim-build: mcu-sim lo comprueba y no lo\n"
+    "       manda nunca a la ventana -->\n";
+
 // La caja de una instancia en la placa, en mm (girada y escalada)
 QRectF caja_instancia(const Instancia& i, const Catalogo& c);
 // El marco: el del documento, o el que abarca todo con 3 mm de margen
