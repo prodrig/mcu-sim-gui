@@ -6,6 +6,14 @@ pruebas y el paquete arrancó** —en Windows, con un `PATH` sin MSYS2, que es c
 lo va a ejecutar quien lo descargue—. **Llevan Qt dentro**: no hay que
 instalarlo.
 
+**Cada paquete lleva dos programas**: la ventana, `mcu-sim-gui`, y
+**`mcu-sim-build`**, que dibuja placas y sistemas para mcu-sim en vez de
+escribir su XML (§8 de la guía de usuario). En Windows, `mcu-sim-build.exe`
+va en la misma carpeta; en Linux, en su propio `mcu-sim-build-x86_64.AppImage`;
+en macOS, en su propia `mcu-sim-build.app`. Su biblioteca de piezas es la de
+mcu-sim: la primera vez, *Carpetas…* y la `src/biblioteca` y la `src/placas`
+de un mcu-sim descargado o clonado.
+
 **Hay dos paquetes por máquina**, y basta con uno:
 
 * **Con la vista 3D** (*Vista ▸ Vista 3D*, la fresadora de mcu-sim en tres

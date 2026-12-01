@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
-# ci/empaqueta-linux.sh — mcu-sim-gui en un AppImage, y el AppImage en un .tar.gz
+# ci/empaqueta-linux.sh — mcu-sim-gui y mcu-sim-build, cada uno en un AppImage, y
+# los dos en un .tar.gz
 #
 #   ci/empaqueta-linux.sh [BUILD] [SALIDA]
 #
@@ -115,6 +116,30 @@ if [ "$CON_3D" = 1 ]; then
     echo "  [OK  ] la vista 3D se carga con los modulos de QML del AppImage"
 fi
 
+# --- mcu-sim-build: su propio AppImage ----------------------------------------
+# Un AppImage arranca UN programa, así que el editor de placas
+# (doc/analisis_build.md, G13) va en otro, con su .desktop y su icono. No usa
+# la vista 3D: con el complemento de Qt basta
+APPIMAGE_BUILD=mcu-sim-build-x86_64.AppImage
+if [ -x "$BUILD/mcu-sim-build" ]; then
+    rm -rf AppDirBuild "$APPIMAGE_BUILD"
+    env -u QML_SOURCES_PATHS OUTPUT=$APPIMAGE_BUILD LDAI_OUTPUT=$APPIMAGE_BUILD \
+        linuxdeploy-x86_64.AppImage --appdir AppDirBuild \
+        --executable "$BUILD/mcu-sim-build" \
+        --desktop-file empaquetado/mcu-sim-build.desktop \
+        --icon-file empaquetado/mcu-sim-build.svg \
+        --plugin qt --output appimage
+    [ -f "$APPIMAGE_BUILD" ] || { echo "  [FALLO] linuxdeploy no ha dejado $APPIMAGE_BUILD"; exit 1; }
+    chmod +x "$APPIMAGE_BUILD"
+    rc=0
+    QT_QPA_PLATFORM=offscreen timeout 3 "./$APPIMAGE_BUILD" || rc=$?
+    [ "$rc" = 124 ] || { echo "  [FALLO] mcu-sim-build termino solo con codigo $rc"; exit 1; }
+    echo "  [OK  ] el AppImage de mcu-sim-build arranca y sigue abierto"
+else
+    echo "  [FALLO] no hay $BUILD/mcu-sim-build (MCU_SIM_BUILD=OFF?)"
+    exit 1
+fi
+
 # --- El suelo de glibc ----------------------------------------------------------
 # `|| true`: con pipefail, un fichero que objdump no entiende tumbaria el paso
 suelo=$( (find AppDir -type f \( -name '*.so*' -o -path '*/bin/*' \) \
@@ -125,7 +150,7 @@ echo "  glibc minima: $suelo (la de la distribucion donde se ha construido)"
 # --- El paquete -------------------------------------------------------------------
 rm -rf paquete
 mkdir -p paquete
-cp "$APPIMAGE" paquete/
+cp "$APPIMAGE" "$APPIMAGE_BUILD" paquete/
 cp README.md LICENSE TERCEROS.md config.ejemplo.json paquete/
 cp -r empaquetado/licencias paquete/
 tar czf "$SALIDA" -C paquete .

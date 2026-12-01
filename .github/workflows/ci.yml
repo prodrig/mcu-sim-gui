@@ -1,5 +1,5 @@
 # =============================================================================
-# ci.yml — mcu-sim-gui en las tres plataformas
+# ci.yml — mcu-sim-gui y mcu-sim-build en las tres plataformas
 #
 # Compila la ventana y el transporte, y ejecuta las pruebas con `ctest`, en
 # Linux, Windows y macOS. Es la mitad de R-1 que seguía abierta
@@ -104,6 +104,21 @@ jobs:
                 -DMCU_SIM_GUI_VERSION="${VERSION#v}"
           cmake --build build
 
+      - name: La biblioteca de mcu-sim, para las pruebas de mcu-sim-build
+        # mcu-sim-build importa las piezas, los MCU y las placas de
+        # src/biblioteca y src/placas de mcu-sim, que estan versionados: no
+        # hace falta compilarlo. De la misma rama si mcu-sim la tiene; si no,
+        # de main. Sin un mcu-sim compilado (MCU_SIM) las pruebas no validan
+        # con el: esa parte se salta
+        run: |
+          rama="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          git clone --depth 1 -b "$rama" https://github.com/prodrig/mcu-sim.git ../mcu-sim ||
+            git clone --depth 1 https://github.com/prodrig/mcu-sim.git ../mcu-sim
+          d=$(cd ../mcu-sim/src && pwd)
+          command -v cygpath >/dev/null && d=$(cygpath -m "$d")
+          echo "MCU_SIM_SRC=$d" >> "$GITHUB_ENV"
+          ls "$d/biblioteca"
+
       - name: Las pruebas
         run: ctest --test-dir build --output-on-failure
 
@@ -128,6 +143,13 @@ jobs:
             exit 1
           fi
           echo "  [OK  ] la ventana abre y sigue abierta"
+          rc=0
+          timeout 3 ./build/mcu-sim-build || rc=$?
+          if [ "$rc" != "124" ]; then
+            echo "  [FALLO] mcu-sim-build termino solo con codigo $rc"
+            exit 1
+          fi
+          echo "  [OK  ] mcu-sim-build abre y sigue abierto"
 
       - name: Empaquetar (AppImage, con Qt dentro)
         # El suelo de glibc es el de ESTA distribucion, 24.04: lo imprime el
@@ -182,13 +204,28 @@ jobs:
           pacboy: >-
             toolchain:p cmake:p ninja:p qt6-base:p qt6-svg:p
             qt6-declarative:p qt6-quick3d:p qt6-shadertools:p
-          install: zip unzip
+          install: zip unzip git
 
       - name: Compilar
         run: |
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DMCU_SIM_GUI_3D=ON \
                 -DMCU_SIM_GUI_VERSION="${VERSION#v}"
           cmake --build build
+
+      - name: La biblioteca de mcu-sim, para las pruebas de mcu-sim-build
+        # mcu-sim-build importa las piezas, los MCU y las placas de
+        # src/biblioteca y src/placas de mcu-sim, que estan versionados: no
+        # hace falta compilarlo. De la misma rama si mcu-sim la tiene; si no,
+        # de main. Sin un mcu-sim compilado (MCU_SIM) las pruebas no validan
+        # con el: esa parte se salta
+        run: |
+          rama="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          git clone --depth 1 -b "$rama" https://github.com/prodrig/mcu-sim.git ../mcu-sim ||
+            git clone --depth 1 https://github.com/prodrig/mcu-sim.git ../mcu-sim
+          d=$(cd ../mcu-sim/src && pwd)
+          command -v cygpath >/dev/null && d=$(cygpath -m "$d")
+          echo "MCU_SIM_SRC=$d" >> "$GITHUB_ENV"
+          ls "$d/biblioteca"
 
       - name: Las pruebas
         # Las DLL de Qt están en /ucrt64/bin, que el shell de MSYS2 ya tiene
@@ -225,6 +262,21 @@ jobs:
             exit 1
           }
           Write-Host "  [OK  ] fuera de MSYS2, la ventana aparece: '$($p.MainWindowTitle)'"
+          # Y la de mcu-sim-build, con las mismas DLL
+          $p = Start-Process -FilePath "paquete\mcu-sim-build.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 40 -and -not $ok; $i++) {
+            Start-Sleep -Milliseconds 500
+            $p.Refresh()
+            if ($p.HasExited) { break }
+            if ($p.MainWindowTitle -like '*mcu-sim-build*') { $ok = $true }
+          }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if (-not $ok) {
+            Write-Host "  [FALLO] la ventana de mcu-sim-build no ha aparecido (titulo: '$($p.MainWindowTitle)')"
+            exit 1
+          }
+          Write-Host "  [OK  ] fuera de MSYS2, mcu-sim-build aparece: '$($p.MainWindowTitle)'"
 
       - uses: actions/upload-artifact@v6
         with:
@@ -283,6 +335,21 @@ jobs:
                 -DCMAKE_PREFIX_PATH="$(brew --prefix qt)" \
                 -DMCU_SIM_GUI_VERSION="${VERSION#v}"
           cmake --build build
+
+      - name: La biblioteca de mcu-sim, para las pruebas de mcu-sim-build
+        # mcu-sim-build importa las piezas, los MCU y las placas de
+        # src/biblioteca y src/placas de mcu-sim, que estan versionados: no
+        # hace falta compilarlo. De la misma rama si mcu-sim la tiene; si no,
+        # de main. Sin un mcu-sim compilado (MCU_SIM) las pruebas no validan
+        # con el: esa parte se salta
+        run: |
+          rama="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          git clone --depth 1 -b "$rama" https://github.com/prodrig/mcu-sim.git ../mcu-sim ||
+            git clone --depth 1 https://github.com/prodrig/mcu-sim.git ../mcu-sim
+          d=$(cd ../mcu-sim/src && pwd)
+          command -v cygpath >/dev/null && d=$(cygpath -m "$d")
+          echo "MCU_SIM_SRC=$d" >> "$GITHUB_ENV"
+          ls "$d/biblioteca"
 
       - name: Las pruebas
         run: ctest --test-dir build --output-on-failure

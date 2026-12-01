@@ -1,7 +1,8 @@
 # Guía de usuario de mcu-sim-gui
 
 *Lo necesario para usar el programa: elegir el circuito y el firmware, lanzar
-la simulación, depurar con GDB y hablar con el puerto serie del MCU. Las
+la simulación, depurar con GDB y hablar con el puerto serie del MCU; y dibujar
+placas y sistemas nuevos con `mcu-sim-build` (§8). Las
 opciones de la línea de órdenes están en el [anexo A](#anexo-a-la-línea-de-órdenes),
 y el resto de la documentación, en el [anexo B](#anexo-b-el-resto-de-la-documentación).*
 
@@ -18,7 +19,9 @@ microcontroladores. Son **dos programas**:
   ilustración de las placas, con los LEDs que se encienden y los botones que
   se pulsan, y si la placa lo declara, una vista 3D— y deja tocarlo.
 
-Hacen falta los dos. Se descargan de sus propias *Releases* —cada paquete
+Hacen falta los dos. Con la ventana viene un tercero, **`mcu-sim-build`**,
+para dibujar placas y sistemas nuevos en vez de escribir su XML (§8). Se
+descargan de sus propias *Releases* —cada paquete
 dice cómo arrancarlo en [`notas_release.md`](notas_release.md)— o se
 compilan (el `README.md` de cada uno). Lo cómodo es tenerlos **uno al lado
 del otro**:
@@ -406,6 +409,103 @@ problemas típicos y cómo añadir un puente a una placa propia están en
 | No se puede mover ninguna placa en la ilustración | Hay que arrancar la ventana con `--edit` (§4.3) |
 | *Vista ▸ Vista 3D* está apagado | La placa no declara su forma en 3D: hoy solo la lleva la fresadora (§4.4) |
 | La ventana 3D dice que no puede cargar su escena | `mcu-sim-gui --comprueba-3d` dice qué falta y dónde lo ha buscado (§4.4); o esa compilación no lleva la vista 3D |
+| `mcu-sim-build` tiene la biblioteca vacía | *Carpetas…*: la `src/biblioteca` y la `src/placas` de `mcu-sim` (§8.1) |
+| `mcu-sim-build` exporta sin validar | *Archivo ▸ Ajustes*: la ruta del ejecutable de `mcu-sim` |
+
+## 8. Dibujar placas y sistemas: mcu-sim-build
+
+`mcu-sim-build` es el **tercer programa**, y va en los mismos paquetes que la
+ventana. Sirve para **dibujar** lo que `mcu-sim` simula, en vez de escribir
+su XML a mano:
+
+* una **placa**, arrastrando piezas de una biblioteca —LEDs, resistencias,
+  motores, MCUs...— a un lienzo y uniendo sus patillas con el ratón;
+* un **sistema**, arrastrando placas que ya existen —las *tarjetas*— y
+  uniendo los pines de sus conectores con hilos, o enchufándolos enteros.
+
+Al acabar escribe el XML de la placa y su dibujo SVG, o el XML del sistema, y
+**`mcu-sim` y esta ventana los usan tal cual**. Antes de escribir, se los
+pasa a `mcu-sim --valida`.
+
+```
+mcu-sim-build                 # una placa nueva
+mcu-sim-build placa.xml       # abrir una placa o un sistema
+```
+
+### 8.1 La biblioteca
+
+A la izquierda, en dos pestañas: **Piezas** —las piezas, los MCUs y los
+conectores con nombre, como el Arduino o el morpho— y **Tarjetas** —las
+placas y los sistemas—. Cada una lleva su miniatura y, al pasar el ratón, su
+resumen. El buscador filtra las dos pestañas.
+
+La primera vez, la biblioteca **se importa sola** de `mcu-sim`. Busca su
+`src/biblioteca` y su `src/placas` en `MCU_SIM_SRC` o junto al ejecutable de
+`mcu-sim` que se le haya dicho en *Archivo ▸ Ajustes*. Si no los encuentra,
+se le dicen con **Carpetas…**, y se puede añadir cualquier carpeta propia.
+Se acuerda de lo importado: al abrir solo relee lo que ha cambiado, y
+**Refrescar** vuelve a mirar; con Mayúsculas, lo relee todo.
+
+### 8.2 Una placa nueva
+
+* **Colocar**: se arrastra una pieza al lienzo, que va en milímetros. Al
+  soltarla pide su **id**. Tiene que ser único, sin `/` ni `.`, y no puede
+  ser `P1` ni `PA`: `P1.1` sería el pad PB1.
+* **Mover, girar y borrar**: con el ratón o las flechas (con Mayúsculas,
+  1 mm); **R** gira 90° y **Supr** borra. La escala y los atributos —la
+  tensión del LED, el valor de la resistencia...— se cambian a la derecha, en
+  *Propiedades*, con el valor de siempre en gris.
+* **Unir**: **Ctrl+clic** en las patillas para elegirlas, que se numeran;
+  **Ctrl+U** las une con una curva y **Ctrl+T** con tramos rectos. Con más de
+  dos, las une en estrella desde la primera. En una línea de tramos elegida,
+  un tramo se arrastra, y un doble clic le añade un codo. **Ctrl+H** oculta una
+  conexión, que une igual, y **Ctrl+L** la cambia de curva a tramos.
+* **Lo que dice el lienzo**: las patillas obligatorias sin conectar salen en
+  rojo; al pasar por una patilla de un MCU, dice sus funciones —en negro las
+  que `mcu-sim` simula—; y abajo, en *Mensajes*, los avisos de lo dibujado,
+  como dos pads del chip unidos o una salida contra la masa.
+* **El marco**: por omisión, lo que ocupan las piezas y 3 mm más. Con *Marco
+  a mano*, en las propiedades de la placa, se mueve y se cambia de tamaño.
+* **Validar y exportar**: **F5** pregunta a `mcu-sim` si la placa vale, y
+  **Ctrl+S** escribe `placa.xml` y `placa.svg`, juntos.
+
+**Una placa hecha así se reabre** para seguir editándola. Todo lo de
+`mcu-sim-build` va en un `<build>` al final del XML, que `mcu-sim` comprueba y
+no manda nunca a la ventana. Si se ha retocado el XML a mano, al abrirla:
+
+* se conservan el comentario de cabecera y el que esté **justo encima** de un
+  `<mcu>`, un `<nodo>`, un `<componente>` o el `<build>`; los demás comentarios
+  se avisan y se pierden al exportar;
+* un componente añadido a mano aparece a la izquierda, en la **bandeja**, ya
+  unido como dice su XML;
+* las uniones las manda el XML: lo que el XML une y el dibujo no se añade, y
+  al revés se quita.
+
+Las placas que ya traía `mcu-sim` no se editan como placa: su dibujo y sus
+comentarios se perderían. Al abrir una, `mcu-sim-build` ofrece abrirla **como
+un sistema de una tarjeta**, para enchufarle otras, o **reconstruirla** con
+piezas de la biblioteca.
+
+### 8.3 Un sistema
+
+*Archivo ▸ Nuevo sistema* (Ctrl+Mayúsculas+N), o abrir uno de los de
+`mcu-sim`:
+
+* las placas se arrastran desde la pestaña **Tarjetas**, cada una con su
+  dibujo y los pines de sus conectores, y se les da un id (`N`, `S`...);
+* **Ctrl+clic** en los pines y **Ctrl+U** o **Ctrl+T** los une con **hilos**;
+* **Ctrl+K** **acopla** los conectores enteros, eligiendo un pin de cada uno:
+  dos conectores enchufados, o tres o más en pila. *En espejo* se marca en las
+  propiedades del acople;
+* en las propiedades de una placa, su giro, su escala y el **firmware de cada
+  MCU** (`<mcu ref>`).
+
+**Un sistema que ya existe se edita sin estropearlo**: solo cambia lo que se
+ha cambiado, y todo lo demás —los comentarios, las `<memoria>`, los
+`<jumper>`, las placas escritas dentro— queda igual. Las placas se nombran
+con rutas relativas a la carpeta del sistema; una que está en otra unidad de
+Windows se ofrece copiar junto a él. Lo que se dibuje en tramos y la posición
+de cada placa son los mismos que usa esta ventana en su ilustración.
 
 ---
 
@@ -491,6 +591,8 @@ ritmo lo dice ella—. Lo que no esté, en **A mano**. La referencia completa:
 * [`analisis_disposicion_ilustracion.md`](analisis_disposicion_ilustracion.md):
   colocar las placas, el lienzo, las líneas y guardarlo (`--edit`);
 * [`protocolo.md`](protocolo.md): cómo hablan la ventana y el simulador.
+* [`analisis_build.md`](analisis_build.md): `mcu-sim-build`, decisión a
+  decisión y fase a fase.
 
 **Del simulador**, en el repositorio de [`mcu-sim`](../../mcu-sim):
 

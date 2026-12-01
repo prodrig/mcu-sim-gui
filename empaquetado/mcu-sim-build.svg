@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Una placa con dos piezas unidas por una línea en tramos: el icono de
+       mcu-sim-build, el editor de placas y sistemas de mcu-sim -->
+  <rect width="256" height="256" rx="40" fill="#1f2a36"/>
+  <rect x="30" y="30" width="196" height="196" rx="14" fill="#1b5e3a" stroke="#2f8a58" stroke-width="4"/>
+  <g fill="#2f8a58">
+    <circle cx="52" cy="52" r="5"/><circle cx="204" cy="52" r="5"/>
+    <circle cx="52" cy="204" r="5"/><circle cx="204" cy="204" r="5"/>
+  </g>
+  <!-- un chip -->
+  <rect x="58" y="78" width="70" height="70" rx="6" fill="#0c1218" stroke="#3a4a5a" stroke-width="3"/>
+  <g fill="#c9a227">
+    <rect x="66" y="66" width="8" height="12"/><rect x="82" y="66" width="8" height="12"/>
+    <rect x="98" y="66" width="8" height="12"/><rect x="114" y="66" width="8" height="12"/>
+    <rect x="66" y="148" width="8" height="12"/><rect x="82" y="148" width="8" height="12"/>
+    <rect x="98" y="148" width="8" height="12"/><rect x="114" y="148" width="8" height="12"/>
+    <rect x="128" y="88" width="12" height="8"/><rect x="128" y="108" width="12" height="8"/>
+    <rect x="128" y="128" width="12" height="8"/>
+  </g>
+  <!-- un LED -->
+  <circle cx="186" cy="178" r="18" fill="#2ecc71"/>
+  <circle cx="186" cy="178" r="27" fill="none" stroke="#2ecc71" stroke-opacity="0.35" stroke-width="7"/>
+  <!-- la línea en tramos, con su esquina redondeada -->
+  <path d="M140 92 H170 Q186 92 186 108 V152" fill="none" stroke="#5aa0ff" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="140" cy="92" r="6" fill="#e67800"/>
+</svg>

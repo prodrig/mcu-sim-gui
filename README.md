@@ -8,6 +8,17 @@ La **contraparte de visualización gráfica de
 > el circuito y el firmware, lanzar, depurar con GDB y el puerto serie, y
 > todas las opciones de la línea de órdenes—.
 
+> **Y `mcu-sim-build`** (2026-12-01), el segundo ejecutable de este
+> repositorio: **dibuja** placas y sistemas en vez de escribir su XML. Las
+> piezas, los MCUs y los conectores se arrastran desde la biblioteca que
+> exporta `mcu-sim`, las patillas se unen con el ratón —en curva o en tramos,
+> como en la ilustración—, y escribe el XML y el SVG que `mcu-sim` y esta
+> ventana usan tal cual, validados antes con `mcu-sim --valida`. Reabre las
+> placas que ha hecho, con sus comentarios, y edita los sistemas que ya
+> existen sin tocar lo que no cambia. Su uso, en el §8 de la guía; su diseño,
+> fase a fase, en [`doc/analisis_build.md`](doc/analisis_build.md) (G8 a G13).
+> Está en `src/construccion/` y en los mismos paquetes que la ventana.
+
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.
 > Lo que hay hoy:
@@ -70,6 +81,7 @@ La **contraparte de visualización gráfica de
 > ./build/mcu-sim-gui                     # Ctrl+L, Lanzar, y luego Arrancar
 > ./build/mcu-sim-gui --lanza             # o lanzarlo nada mas abrir
 > ./build/mcu-sim-gui --edit              # y para colocar las placas en la ilustracion
+> ./build/mcu-sim-build                   # dibujar una placa o un sistema
 > ```
 >
 > Lanzarlo a mano desde otra consola sigue valiendo: `mcu-sim placa.xml
@@ -503,6 +515,8 @@ compilándose sin Qt en cualquier máquina, que es lo que hace que sus suites
 **Una etiqueta `v*` publica los ejecutables** como Release, con Qt dentro, para
 que quien solo quiera usar la ventana no tenga que compilar nada ni instalar
 Qt: un `.zip` para Windows, un AppImage para Linux y una `.app` para cada Mac.
+Cada paquete lleva **los dos programas**: la ventana y `mcu-sim-build` (en
+Linux, un AppImage para cada uno; en macOS, una `.app` para cada uno).
 De cada uno hay **dos**: con la vista 3D y sin ella (`-sin-3d`), que es más
 pequeño.
 Los construye la integración continua con `ci/empaqueta-*.sh`, en **cada**
@@ -514,7 +528,8 @@ si todo pasó:
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-Lo que comprueba cada paquete antes de publicarse: que **arranca**; en Windows,
+Lo que comprueba cada paquete antes de publicarse: que **arrancan** la ventana
+y `mcu-sim-build`; en Windows,
 además, que con un `PATH` sin MSYS2 todo lo que carga está en el paquete o en
 Windows —la DLL equivocada en el `PATH` es justo lo que pasaba fuera del shell
 de MSYS2—; en macOS, que nada dentro de la `.app` apunta a Homebrew; y en los

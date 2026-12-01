@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=mcu-sim-build
+Comment=Dibuja placas y sistemas para mcu-sim con piezas de su biblioteca
+Exec=mcu-sim-build
+Icon=mcu-sim-build
+Categories=Development;Electronics;Education;
+Terminal=false

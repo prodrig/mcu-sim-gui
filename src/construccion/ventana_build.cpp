@@ -281,7 +281,12 @@ void VentanaBuild::carpetas_iniciales()
     // MCU_SIM_SRC, o el src/ del ejecutable de mcu-sim (src/build/mcu-sim)
     QStringList srcs;
     if (!qEnvironmentVariable("MCU_SIM_SRC").isEmpty()) srcs << qEnvironmentVariable("MCU_SIM_SRC");
-    if (!cfg_.mcu_sim.isEmpty()) srcs << QFileInfo(cfg_.mcu_sim).absoluteDir().filePath(QStringLiteral(".."));
+    // (o la carpeta del ejecutable: en un paquete de mcu-sim, biblioteca/ y
+    // placas/ van a su lado)
+    if (!cfg_.mcu_sim.isEmpty()) {
+        srcs << QFileInfo(cfg_.mcu_sim).absolutePath();
+        srcs << QFileInfo(cfg_.mcu_sim).absoluteDir().filePath(QStringLiteral(".."));
+    }
     for (const QString& s : srcs) {
         const QString b = QDir(s).filePath(QStringLiteral("biblioteca"));
         if (!QFileInfo(b + QStringLiteral("/piezas")).isDir()) continue;

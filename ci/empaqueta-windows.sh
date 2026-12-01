@@ -43,6 +43,10 @@ PREFIJO=${MINGW_PREFIX:-/ucrt64}
 rm -rf paquete
 mkdir -p paquete
 cp "$EXE" paquete/
+# mcu-sim-build (doc/analisis_build.md, G13): en la misma carpeta, con las
+# mismas DLL -usa un subconjunto de las de mcu-sim-gui-
+[ -f "$BUILD/mcu-sim-build.exe" ] || { echo "  [FALLO] no hay $BUILD/mcu-sim-build.exe"; exit 1; }
+cp "$BUILD/mcu-sim-build.exe" paquete/
 
 # --- 1. Qt --------------------------------------------------------------------
 DEPLOY=$(command -v windeployqt6 || command -v windeployqt || true)
@@ -56,6 +60,8 @@ qml=()
 [ "$CON_3D" = 1 ] && qml=(--qmldir src)
 "$DEPLOY" --release --no-translations --no-system-d3d-compiler --no-opengl-sw \
           --compiler-runtime "${qml[@]}" paquete/mcu-sim-gui.exe
+"$DEPLOY" --release --no-translations --no-system-d3d-compiler --no-opengl-sw \
+          --compiler-runtime paquete/mcu-sim-build.exe
 if [ "$CON_3D" = 1 ]; then
     for m in QtQuick3D QtQuick3D/Helpers QtQuick; do
         [ -f "paquete/qml/$m/qmldir" ] ||
@@ -93,7 +99,7 @@ echo "  [OK  ] $(find paquete -iname '*.dll' | wc -l) DLL al lado del ejecutable
 [ -f paquete/platforms/qwindows.dll ] ||
     { echo "  [FALLO] falta el complemento de plataforma platforms/qwindows.dll"; exit 1; }
 sistema="$(cygpath -u "$SYSTEMROOT")/System32:$(cygpath -u "$SYSTEMROOT")"
-deps=$(cd paquete && PATH="$sistema" /usr/bin/ldd ./mcu-sim-gui.exe)
+deps=$(cd paquete && PATH="$sistema" /usr/bin/ldd ./mcu-sim-gui.exe; PATH="$sistema" /usr/bin/ldd ./mcu-sim-build.exe)
 echo "$deps"
 if echo "$deps" | grep -Ei 'msys64|mingw64|ucrt64|clang64|not found|\?\?\?'; then
     echo "  [FALLO] con un PATH sin MSYS2, el ejecutable no encuentra lo suyo dentro del paquete"

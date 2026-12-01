@@ -50,13 +50,20 @@ PLUG=$("$QT/bin/qtpaths" --query QT_INSTALL_PLUGINS 2>/dev/null ||
        "$QT/bin/qmake" -query QT_INSTALL_PLUGINS 2>/dev/null || true)
 [ -d "$PLUG/platforms" ] || PLUG="$QT/share/qt/plugins"
 echo "  complementos de Qt en $PLUG"
+# --- Cada .app: mcu-sim-gui y mcu-sim-build (doc/analisis_build.md, G13) ----
+# Lo mismo para las dos: sus complementos, macdeployqt, lo de Homebrew dentro,
+# la firma ad hoc y que arranque. La vista 3D, solo si la .app la lleva
+# (mcu-sim-build no). El cuerpo va sin sangrar por el here-document de dentro
+prepara_app() {
+local APP=$1 NOMBRE=$2
+echo "== $APP"
 mkdir -p "$APP/Contents/PlugIns/platforms" "$APP/Contents/PlugIns/styles"
 cp "$PLUG/platforms/libqcocoa.dylib" "$APP/Contents/PlugIns/platforms/"
 [ -f "$PLUG/styles/libqmacstyle.dylib" ] &&
     cp "$PLUG/styles/libqmacstyle.dylib" "$APP/Contents/PlugIns/styles/"
 # --- 1b. Los modulos de QML de la vista 3D, si la lleva ------------------------
 CON_3D=0
-otool -L "$APP/Contents/MacOS/mcu-sim-gui" | grep -q 'QtQuick3D\.framework' && CON_3D=1
+otool -L "$APP/Contents/MacOS/$NOMBRE" | grep -q 'QtQuick3D\.framework' && CON_3D=1
 if [ "$CON_3D" = 1 ]; then
     # Donde hay modulos de QML: el de la formula `qt`, el que diga qtpaths y
     # el de cada formula de Homebrew que los tenga (qtdeclarative, qtquick3d...)
@@ -209,7 +216,7 @@ while IFS= read -r f; do
             echo "    ${f#"$APP"/}: sin el rpath $rp"
     done < <(otool -l "$f" | awk '$1 == "path" {print $2}' | de_homebrew)
 done < <(macho)
-EXE="$APP/Contents/MacOS/mcu-sim-gui"
+EXE="$APP/Contents/MacOS/$NOMBRE"
 otool -l "$EXE" | grep -q '@executable_path/../Frameworks' ||
     install_name_tool -add_rpath '@executable_path/../Frameworks' "$EXE"
 
@@ -249,7 +256,7 @@ echo "  [OK  ] firmada ad hoc, y la firma se verifica"
 
 # --- Que arranca ----------------------------------------------------------------
 # Cinco segundos: si sale antes, es que se ha caido.
-"$APP/Contents/MacOS/mcu-sim-gui" & pid=$!
+"$APP/Contents/MacOS/$NOMBRE" & pid=$!
 sleep 5
 if ! kill -0 "$pid" 2>/dev/null; then
     wait "$pid" || true
@@ -265,7 +272,7 @@ echo "  [OK  ] la .app arranca y sigue abierta"
 if [ "$CON_3D" = 1 ]; then
     rc=0
     out=$(env -u QML2_IMPORT_PATH -u QML_IMPORT_PATH \
-          "$APP/Contents/MacOS/mcu-sim-gui" --comprueba-3d 2>&1) || rc=$?
+          "$APP/Contents/MacOS/$NOMBRE" --comprueba-3d 2>&1) || rc=$?
     echo "$out"
     [ "$rc" = 0 ] || { echo "  [FALLO] la vista 3D no se carga desde la .app ($rc)"; exit 1; }
     if echo "$out" | grep '^rutas de QML' | grep -Eq '/opt/homebrew|/usr/local'; then
@@ -278,9 +285,17 @@ fi
 # --- El paquete --------------------------------------------------------------------
 # `ditto` y no `zip`: conserva los enlaces simbolicos de los frameworks y los
 # permisos, que un zip corriente rompe.
+}
+
+prepara_app "$APP" mcu-sim-gui
+APP_BUILD="$BUILD/mcu-sim-build.app"
+[ -d "$APP_BUILD" ] || { echo "  [FALLO] no hay $APP_BUILD"; exit 1; }
+prepara_app "$APP_BUILD" mcu-sim-build
+
 rm -rf paquete
 mkdir -p paquete
 ditto "$APP" paquete/mcu-sim-gui.app
+ditto "$APP_BUILD" paquete/mcu-sim-build.app
 cp README.md LICENSE TERCEROS.md config.ejemplo.json paquete/
 cp -r empaquetado/licencias paquete/
 rm -f "$SALIDA"

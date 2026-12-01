@@ -50,6 +50,7 @@ config.json
 
 # Lo que deja el empaquetado (ci/empaqueta-*.sh)
 AppDir/
+AppDirBuild/
 paquete/
 .herramientas/
 *.AppImage
