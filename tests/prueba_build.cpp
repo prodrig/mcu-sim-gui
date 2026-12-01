@@ -221,6 +221,11 @@ int main(int argc, char** argv)
     ls->elige_pin("H/J9.2");
     comprueba(!ls->acopla(), "un conector va en un acople solo");
     ls->olvida_pines();
+    ls->elige_pin("N/CN7.1");
+    ls->elige_pin("H/J6.1");
+    comprueba(!ls->acopla() && v.sistema().acoples.size() == 4,
+              "ni dos con perfiles distintos (B14): st_morpho.cn7 con arduino_uno_r3.alimentacion");
+    ls->olvida_pines();
     ls->elige_placa("S");
     comprueba(ls->gira() && v.sistema().placa("S")->giro == 90, "girar el servo");
     v.deshacer()->undo();

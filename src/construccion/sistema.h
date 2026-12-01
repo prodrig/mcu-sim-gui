@@ -142,6 +142,7 @@ struct Tarjeta {
     int     giro = 0;            // el de la placa
     QVector<PinTarjeta> pines;
     QMap<QString, QStringList> conectores;   // id -> nombres de sus pines, en orden
+    QMap<QString, QString> perfiles;          // id -> su perfil= (B14), si lo dice
     QStringList mcus;            // los id de sus <mcu>
     QString error;
     const PinTarjeta* pin(const QString& n) const;

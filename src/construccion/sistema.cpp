@@ -730,8 +730,11 @@ Tarjeta lee_tarjeta(const QString& ruta, const QString& texto_dentro, const QStr
     if (t.nombre.isEmpty()) t.nombre = p.nombre;
     for (const PlacaLeida::Mcu& m : p.mcus) t.mcus << (m.id.isEmpty() ? QStringLiteral("u0") : m.id);
     for (const PlacaLeida::Componente& c : p.componentes)
-        if (c.tipo == QLatin1String("Conector") || c.tipo == QLatin1String("Jumper"))
+        if (c.tipo == QLatin1String("Conector") || c.tipo == QLatin1String("Jumper")) {
             t.conectores.insert(c.id, pines_conector(c.atributos));
+            if (c.atributos.contains(QStringLiteral("perfil")))
+                t.perfiles.insert(c.id, c.atributos.value(QStringLiteral("perfil")));
+        }
     // El dibujo
     QString ruta_svg;
     if (!ilustracion.isEmpty()) ruta_svg = QDir(carpeta).absoluteFilePath(ilustracion);

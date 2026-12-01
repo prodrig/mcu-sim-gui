@@ -223,6 +223,8 @@ Instancia Catalogo::nueva(const Entrada& e) const
     case Entrada::Perfil: {
         i.tipo = QStringLiteral("Conector");
         i.perfil = e.nombre;
+        // B14: mcu-sim lo sabe -forma, alias por uso, acoples compatibles-
+        i.atributos.insert(QStringLiteral("perfil"), e.nombre);
         if (const Perfil* p = perfil(e.nombre)) {
             i.atributos.insert(QStringLiteral("filas"), QString::number(p->filas));
             i.atributos.insert(QStringLiteral("columnas"), QString::number(p->columnas));

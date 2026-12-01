@@ -506,6 +506,21 @@ bool LienzoSistema::acopla(bool espejo)
                 emit mensaje(QStringLiteral("%1 ya está en un acople: un conector va en uno solo").arg(c));
                 return false;
             }
+    // B14: dos conectores con perfil distinto no se enchufan (mcu-sim lo
+    // comprobaría al validar; aquí se dice antes)
+    QString p0, c0;
+    for (const QString& c : cs) {
+        const PlacaSis* pl = s.placa(placa_de(c));
+        const QString p = pl ? tarjeta(*pl).perfiles.value(c.section(QLatin1Char('/'), 1)) : QString();
+        if (p.isEmpty()) continue;
+        if (!p0.isEmpty() && p != p0) {
+            emit mensaje(QStringLiteral("%1 (%2) y %3 (%4) no son compatibles: sus pines no tienen el mismo uso")
+                             .arg(c0, p0, c, p));
+            return false;
+        }
+        p0 = p;
+        c0 = c;
+    }
     AcopleSis a;
     a.conectores = cs;
     a.espejo = espejo && cs.size() == 2;

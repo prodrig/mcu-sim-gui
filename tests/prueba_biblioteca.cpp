@@ -86,6 +86,8 @@ int main(int argc, char** argv)
         comprueba(cn.tipo == "Conector" && cn.atributos.value("columnas") == "10" &&
                       c.terminales(cn).size() == 10 && c.dibujo(cn).anclas.size() == 10,
                   "un perfil es un Conector de 1x10, dibujado con su generador");
+        comprueba(cn.atributos.value("perfil") == "arduino_uno_r3.digital_alto",
+                  "con perfil=, para que mcu-sim lo sepa (B14)");
         comprueba(c.rotulo(cn, "6") == "6 D13", "y su pin 6 se rotula con su uso: D13");
         // Las miniaturas
         const QImage a = bi.miniatura(*led, 64);

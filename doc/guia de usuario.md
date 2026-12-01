@@ -448,7 +448,10 @@ Se acuerda de lo importado: al abrir solo relee lo que ha cambiado, y
 
 ### 8.2 Una placa nueva
 
-* **Colocar**: se arrastra una pieza al lienzo, que va en milímetros. Al
+* **Colocar**: se arrastra una pieza al lienzo, que va en milímetros. Un
+  conector con nombre de la biblioteca —el D8..D15 de un Arduino, el J1 de un
+  BoosterPack— se escribe con su `perfil=`, y así `mcu-sim` sabe qué es cada
+  pin. Al
   soltarla pide su **id**. Tiene que ser único, sin `/` ni `.`, y no puede
   ser `P1` ni `PA`: `P1.1` sería el pad PB1.
 * **Mover, girar y borrar**: con el ratón o las flechas (con Mayúsculas,
@@ -496,7 +499,9 @@ piezas de la biblioteca.
 * **Ctrl+clic** en los pines y **Ctrl+U** o **Ctrl+T** los une con **hilos**;
 * **Ctrl+K** **acopla** los conectores enteros, eligiendo un pin de cada uno:
   dos conectores enchufados, o tres o más en pila. *En espejo* se marca en las
-  propiedades del acople;
+  propiedades del acople. Dos conectores con nombre —un Arduino, un morpho, un
+  BoosterPack— solo se acoplan si sus pines casan: un morpho no entra en un
+  Arduino, y `mcu-sim` lo comprueba también al validar;
 * en las propiedades de una placa, su giro, su escala y el **firmware de cada
   MCU** (`<mcu ref>`).
 
