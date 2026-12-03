@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSet>
 #include <QTransform>
 
 #include <cmath>
@@ -66,12 +67,76 @@ QRectF marco_efectivo(const Documento& d, const Catalogo& c)
     return r.adjusted(-3, -3, 3, 3);
 }
 
-QString xml_placa(const Documento& d, const Catalogo& c, const Redes& r)
+QString ruta_dibujo(const Documento& d, const QString& carpeta)
+{
+    if (d.dibujo.isEmpty()) return {};
+    if (carpeta.isEmpty() || QFileInfo(d.dibujo).isRelative()) return d.dibujo;
+    return QDir(carpeta).relativeFilePath(d.dibujo);
+}
+
+QVector<OrdenPlaca> orden_placa(const Documento& d)
+{
+    // La base: las piezas en su orden, y cada cadena tras la última de sus
+    // piezas (o al final)
+    QVector<OrdenPlaca> base;
+    QMap<QString, int> pos;              // id -> sitio en `base`
+    for (int i = 0; i < d.instancias.size(); ++i) {
+        if (d.instancias[i].clase == Instancia::Mcu) continue;
+        pos.insert(d.instancias[i].id, int(base.size()));
+        base.push_back({false, i});
+    }
+    for (int t = 0; t < d.transmisiones.size(); ++t) {
+        int tras = -1;
+        for (const QString& p : d.transmisiones[t].cadena) tras = std::max(tras, pos.value(p, -1));
+        const OrdenPlaca x{true, t};
+        if (tras < 0) base.push_back(x);
+        else base.insert(tras + 1, x);
+        pos.clear();
+        for (int k = 0; k < base.size(); ++k)
+            pos.insert(base[k].transmision ? d.transmisiones[base[k].indice].id
+                                           : d.instancias[base[k].indice].id, k);
+    }
+    // Lo referido, antes que quien lo refiere: el primero de la base que ya
+    // puede ir; con un ciclo, el primero que quede
+    auto id_de_item = [&](const OrdenPlaca& x) {
+        return x.transmision ? d.transmisiones[x.indice].id : d.instancias[x.indice].id;
+    };
+    auto deps = [&](const OrdenPlaca& x) {
+        QStringList r;
+        if (x.transmision) r = d.transmisiones[x.indice].cadena;
+        else for (const Referencia& f : d.instancias[x.indice].refs) r << f.componente;
+        r.removeAll(id_de_item(x));
+        QStringList out;
+        for (const QString& k : r) if (pos.contains(k)) out << k;
+        return out;
+    };
+    QVector<OrdenPlaca> out;
+    QSet<QString> puestos;
+    while (!base.isEmpty()) {
+        int k = 0;
+        for (; k < base.size(); ++k) {
+            bool listo = true;
+            for (const QString& dep : deps(base[k])) listo = listo && puestos.contains(dep);
+            if (listo) break;
+        }
+        if (k == base.size()) k = 0;
+        puestos.insert(id_de_item(base[k]));
+        out.push_back(base[k]);
+        base.removeAt(k);
+    }
+    return out;
+}
+
+QString xml_placa(const Documento& d, const Catalogo& c, const Redes& r, const QString& carpeta)
 {
     QString o;
     o += QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     o += d.cabecera_propia ? d.cabecera : cabecera_por_omision(d.nombre);
-    o += QStringLiteral("<placa nombre=\"%1\">\n").arg(esc(d.nombre));
+    o += QStringLiteral("<placa nombre=\"%1\"").arg(esc(d.nombre));
+    const QString dib = ruta_dibujo(d, carpeta);
+    if (!dib.isEmpty()) o += QStringLiteral(" ilustracion=\"%1\"").arg(esc(dib));
+    for (const auto& a : d.atributos_placa) o += QStringLiteral(" %1=\"%2\"").arg(a.first, esc(a.second));
+    o += QStringLiteral(">\n");
     auto prefijo = [&](const QString& k) { return d.prefijos.value(k); };
     for (const Instancia& i : d.instancias)
         if (i.clase == Instancia::Mcu)
@@ -85,8 +150,15 @@ QString xml_placa(const Documento& d, const Catalogo& c, const Redes& r)
         if (nd.bus) o += QStringLiteral(" bus=\"si\"");
         o += QStringLiteral("/>\n");
     }
-    for (const Instancia& i : d.instancias) {
-        if (i.clase == Instancia::Mcu) continue;
+    for (const OrdenPlaca& x : orden_placa(d)) {
+        if (x.transmision) {
+            const Transmision& t = d.transmisiones[x.indice];
+            o += prefijo(QStringLiteral("transmision:") + t.id);
+            o += QStringLiteral("  <transmision id=\"%1\" cadena=\"%2\"/>\n")
+                     .arg(esc(t.id), esc(t.cadena.join(QLatin1Char(' '))));
+            continue;
+        }
+        const Instancia& i = d.instancias[x.indice];
         const FichaPieza* f = c.pieza(i.tipo);
         o += prefijo(QStringLiteral("componente:") + i.id);
         o += QStringLiteral("  <componente tipo=\"%1\" id=\"%2\"").arg(esc(i.tipo), esc(i.id));
@@ -103,12 +175,17 @@ QString xml_placa(const Documento& d, const Catalogo& c, const Redes& r)
         }
         // Lo demás de dentro, tras los <pin>: los <retardo>..., tal cual
         for (const Hijo& h : i.hijos) pines << QStringLiteral("    ") + xml_hijo(h) + QLatin1Char('\n');
+        for (const Referencia& f : i.refs)
+            pines << QStringLiteral("    <ref nombre=\"%1\" componente=\"%2\"/>\n").arg(esc(f.nombre), esc(f.componente));
         if (pines.isEmpty()) {
             o += QStringLiteral("/>\n");
         } else {
             o += QStringLiteral(">\n") + pines.join(QString()) + QStringLiteral("  </componente>\n");
         }
     }
+    // La tabla de la ilustración y la vista 3D, tal cual
+    if (!d.ilustracion.isEmpty()) o += prefijo(QStringLiteral("ilustracion")) + QStringLiteral("  ") + d.ilustracion + QLatin1Char('\n');
+    if (!d.vista3d.isEmpty()) o += prefijo(QStringLiteral("vista3d")) + QStringLiteral("  ") + d.vista3d + QLatin1Char('\n');
     // El <build> (§7): lo que solo usa mcu-sim-build
     const QRectF m = marco_efectivo(d, c);
     o += d.prefijos.contains(QStringLiteral("build")) ? prefijo(QStringLiteral("build"))
@@ -177,8 +254,11 @@ QString exporta(const Documento& d, const Catalogo& c, const QString& ruta_xml)
     const Redes r = calcula_redes(d, c);
     const QFileInfo fi(ruta_xml);
     const QString ruta_svg = fi.dir().filePath(fi.completeBaseName() + QStringLiteral(".svg"));
-    for (const auto& [ruta, texto] : {std::make_pair(ruta_xml, xml_placa(d, c, r)),
-                                      std::make_pair(ruta_svg, svg_placa(d, c))}) {
+    // Con dibujo propio, el compuesto no se escribe: el propio puede ser
+    // justo ese fichero
+    QVector<std::pair<QString, QString>> ficheros{{ruta_xml, xml_placa(d, c, r, fi.absolutePath())}};
+    if (d.dibujo.isEmpty()) ficheros.push_back({ruta_svg, svg_placa(d, c)});
+    for (const auto& [ruta, texto] : ficheros) {
         QFile f(ruta);
         if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
             return QStringLiteral("%1: no se puede escribir").arg(ruta);

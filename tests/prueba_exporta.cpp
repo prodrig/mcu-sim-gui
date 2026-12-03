@@ -7,8 +7,10 @@
 // de conexiones-, se exporta, y el XML que sale tiene que dar EL MISMO
 // NETLIST que el original: las mismas redes con los mismos terminales, se
 // llamen como se llamen sus nodos. Con MCU_SIM, además, mcu-sim tiene que
-// validar lo exportado. Las placas que llevan algo que todavía no se dibuja
-// (<ref>, <transmision>, <ilustracion>, varios MCU...) se dicen y se saltan;
+// validar lo exportado. Desde la rama logica, las <ref>, <transmision>,
+// <ilustracion> y <vista3d> viajan (la fresadora 3020 entre ellas). Las que
+// llevan algo que todavía no se dibuja (piezas por revisión, una patilla
+// sola en su nodo, atributos de <mcu>, varios MCU...) se dicen y se saltan;
 // unas cuantas tienen que salir siempre: servo_sg90, l298n, pololu_a4988 y
 // la NUCLEO-F446RE, con su MCU y sus seis conectores.
 // =============================================================================

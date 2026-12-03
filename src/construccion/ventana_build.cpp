@@ -459,11 +459,12 @@ bool VentanaBuild::abre(const QString& ruta, QString* error, ComoAbrir como)
         // D3-C: una placa que no se hizo aquí no se edita como placa
         if (como == Preguntar) {
             QMessageBox m(QMessageBox::Question, QStringLiteral("Abrir"),
-                          QStringLiteral("%1 no se hizo con mcu-sim-build, y no se edita como placa: su dibujo y "
-                                         "sus comentarios se perderían.").arg(QFileInfo(ruta).fileName()),
+                          QStringLiteral("%1 no se hizo con mcu-sim-build.").arg(QFileInfo(ruta).fileName()),
                           QMessageBox::NoButton, this);
             m.setInformativeText(QStringLiteral("Se puede abrir como un sistema de una tarjeta, para enchufarle "
-                                                "otras, o reconstruir en el lienzo con piezas de la biblioteca."));
+                                                "otras, o reconstruir en el lienzo con piezas de la biblioteca: "
+                                                "en rejilla, con sus comentarios y su dibujo, que la ventana "
+                                                "sigue usando."));
             auto* bs = m.addButton(QStringLiteral("Como sistema"), QMessageBox::AcceptRole);
             auto* br = m.addButton(QStringLiteral("Reconstruirla"), QMessageBox::DestructiveRole);
             m.addButton(QMessageBox::Cancel);
@@ -491,21 +492,34 @@ bool VentanaBuild::abre(const QString& ruta, QString* error, ComoAbrir como)
         dice(QStringLiteral("%1: abierta como un sistema de una tarjeta, %2").arg(QFileInfo(ruta).fileName(), p.id));
         return true;
     }
+    const QString carpeta = QFileInfo(ruta).absolutePath();
     if (tiene_build(t)) {
-        const Abierta ab = abre_placa(t, *cat_);
+        const Abierta ab = abre_placa(t, *cat_, carpeta);
         e = ab.error;
         d = ab.doc;
         avisos = ab.avisos;
         perdidos_ = ab.perdidos;
     } else {
-        // Una placa que no salió de aquí: se reconstruye en rejilla, sin su
-        // dibujo ni sus comentarios (D3-C: no se editan; ver abre_dialogo)
+        // Una placa que no salió de aquí: se reconstruye en rejilla, con sus
+        // comentarios y SU DIBUJO -el de ilustracion=, o el SVG de al lado-,
+        // que la ventana sigue usando
         const PlacaLeida p = lee_placa(t, &e);
         if (e.isEmpty()) d = reconstruye(p, *cat_, &e);
-        if (!d.instancias.isEmpty())
-            dice(QStringLiteral("%1 no se hizo con mcu-sim-build: se reconstruye, con las piezas en rejilla")
-                     .arg(QFileInfo(ruta).fileName()));
         perdidos_.clear();
+        if (!d.instancias.isEmpty()) {
+            const QString svg = p.ilustracion.isEmpty()
+                                    ? QDir(carpeta).filePath(QFileInfo(ruta).completeBaseName() + QStringLiteral(".svg"))
+                                    : QDir(carpeta).absoluteFilePath(p.ilustracion);
+            if (QFileInfo::exists(svg)) d.dibujo = QFileInfo(svg).absoluteFilePath();
+            perdidos_ = pon_comentarios(t, d);
+            dice(QStringLiteral("%1 no se hizo con mcu-sim-build: se reconstruye, con las piezas en rejilla%2")
+                     .arg(QFileInfo(ruta).fileName(),
+                          d.dibujo.isEmpty() ? QString()
+                                             : QStringLiteral(", y conserva su dibujo (%1)").arg(QFileInfo(svg).fileName())));
+            if (!perdidos_.isEmpty())
+                avisos << QStringLiteral("%1 comentarios no están justo encima de un elemento, y se pierden al "
+                                         "exportar:\n    %2").arg(perdidos_.size()).arg(perdidos_.join(QStringLiteral("\n    ")));
+        }
     }
     if (d.instancias.isEmpty()) {
         if (error) *error = e.isEmpty() ? QStringLiteral("la placa no tiene nada que dibujar") : e;

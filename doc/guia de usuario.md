@@ -487,12 +487,25 @@ no manda nunca a la ventana. Si se ha retocado el XML a mano, al abrirla:
 * las uniones las manda el XML: lo que el XML une y el dibujo no se añade, y
   al revés se quita;
 * los `<retardo>` de un chip lógico se conservan; un elemento que la pieza no
-  admite dentro de su `<componente>` se avisa y se pierde al exportar.
+  admite dentro de su `<componente>` se avisa y se pierde al exportar;
+* también se conservan las **referencias** entre piezas (`<ref>`: el carro de
+  un final de carrera, el hilo de un transceptor CAN), las **cadenas
+  mecánicas** (`<transmision>`), la tabla de la **ilustración** y la **vista
+  3D**. Las referencias se eligen en las *Propiedades* de la pieza, entre las
+  del tipo que pide; las otras tres, en las de la placa (sin nada elegido),
+  como XML y con *Aplicar*. Renombrar una pieza las arrastra; borrarla quita
+  lo que la nombra.
 
-Las placas que ya traía `mcu-sim` no se editan como placa: su dibujo y sus
-comentarios se perderían. Al abrir una, `mcu-sim-build` ofrece abrirla **como
-un sistema de una tarjeta**, para enchufarle otras, o **reconstruirla** con
-piezas de la biblioteca.
+Las placas que ya traía `mcu-sim` se abren de dos maneras: **como un sistema
+de una tarjeta**, para enchufarle otras, o **reconstruidas** con piezas de la
+biblioteca, para editarlas —la `fresadora_3020`, por ejemplo—. Reconstruida,
+las piezas salen en rejilla, pero conserva sus comentarios y **su dibujo**: la
+ventana sigue usando el suyo, y `mcu-sim-build` no escribe otro (la placa lo
+nombra con `ilustracion=`). Una pieza nueva no sale en ese dibujo; para verla,
+en las *Propiedades* de la placa se desmarca *Dibujo propio* y se compone uno
+con los de la biblioteca. Todavía no se reconstruyen las placas con piezas
+por revisión (`stm32f3discovery`) ni las que tienen una patilla sola en su
+nodo (`banco`).
 
 ### 8.3 Un sistema
 

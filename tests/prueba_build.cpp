@@ -15,6 +15,8 @@
 #include <QGraphicsItem>
 #include <QDir>
 #include <QListWidget>
+#include <QComboBox>
+#include <QFormLayout>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -225,6 +227,68 @@ int main(int argc, char** argv)
             ap->click();
             comprueba(v.documento().instancia("U1")->hijos.isEmpty(), "un XML roto no se aplica");
         }
+    }
+
+    std::printf("== la fresadora 3020: reconstruida, con su dibujo y lo que no son patillas\n");
+    {
+        QString e;
+        comprueba(v.abre(src + "/placas/fresadora_3020.xml", &e, VentanaBuild::Reconstruir),
+                  "se reconstruye " + e.toStdString());
+        const Documento& d = v.documento();
+        comprueba(QFileInfo(d.dibujo) == QFileInfo(src + "/placas/fresadora_3020.svg"),
+                  "con su dibujo propio, el de al lado");
+        comprueba(d.transmisiones.size() == 3 && !d.ilustracion.isEmpty() && !d.vista3d.isEmpty() &&
+                      d.cabecera_propia,
+                  "sus cadenas, su <ilustracion>, su <vista3d> y su cabecera");
+        l->elige_instancia("FX");
+        QApplication::processEvents();
+        QComboBox* cb = nullptr;
+        for (QComboBox* x : v.findChildren<QComboBox*>())
+            if (x->isVisibleTo(&v) && x->findData("CX") >= 0) cb = x;
+        QStringList ofrece;
+        for (int k = 0; cb && k < cb->count(); ++k) ofrece << cb->itemData(k).toString();
+        comprueba(cb && ofrece == QStringList({"", "CX", "CY", "CZ"}) && cb->currentData().toString() == "CX",
+                  "FX: su carro, CX, y solo los Carro a elegir (" + ofrece.join(",").toStdString() + ")");
+        if (cb) {
+            cb->setCurrentIndex(cb->findData("CY"));
+            emit cb->activated(cb->currentIndex());
+            comprueba(v.documento().instancia("FX")->ref("carro") == "CY", "a CY");
+            v.deshacer()->undo();
+            comprueba(v.documento().instancia("FX")->ref("carro") == "CX", "y se deshace");
+        }
+        l->scene()->clearSelection();
+        QApplication::processEvents();
+        QPlainTextEdit* tt = nullptr;
+        QPushButton* ap = nullptr;
+        for (QPlainTextEdit* x : v.findChildren<QPlainTextEdit*>())
+            if (x->isVisibleTo(&v) && x->toPlainText().contains("<transmision id=\"TX\"")) tt = x;
+        comprueba(tt != nullptr, "la placa: sus <transmision> en el panel");
+        if (tt) {
+            // El «Aplicar» de ese cuadro: el botón de la fila de debajo
+            QFormLayout* fl = qobject_cast<QFormLayout*>(tt->parentWidget()->layout());
+            int fila = -1;
+            QFormLayout::ItemRole rol;
+            if (fl) fl->getWidgetPosition(tt, &fila, &rol);
+            if (fl && fila >= 0) ap = qobject_cast<QPushButton*>(fl->itemAt(fila + 1, QFormLayout::LabelRole)->widget());
+            tt->setPlainText(tt->toPlainText() + "\n<transmision id=\"TQ\" cadena=\"NOESTA\"/>");
+            if (ap) ap->click();
+            comprueba(ap && v.documento().transmisiones.size() == 3, "una cadena con una pieza que no está no se aplica");
+            tt->setPlainText("<transmision id=\"TX\" cadena=\"MOTX AX HX CX\"/>");
+            if (ap) ap->click();
+            comprueba(v.documento().transmisiones.size() == 1, "y quitar dos, sí");
+            v.deshacer()->undo();
+        }
+        const QString ruta_f = tmp.path() + "/fresadora_editada.xml";
+        comprueba(v.exporta_a(ruta_f, false), "se exporta");
+        QFile f(ruta_f);
+        f.open(QIODevice::ReadOnly);
+        const QString x = QString::fromUtf8(f.readAll());
+        comprueba(!QFileInfo::exists(tmp.path() + "/fresadora_editada.svg") &&
+                      x.contains("ilustracion=\"" + QDir(tmp.path()).relativeFilePath(src + "/placas/fresadora_3020.svg") + "\""),
+                  "sin escribir su SVG: la placa nombra el dibujo de siempre");
+        comprueba(x.count("<transmision ") == 3 && x.count("<ref ") == 13 && x.contains("<vista3d"),
+                  "con sus cadenas, sus 13 <ref> y su vista 3D");
+        comprueba(v.abre(ruta_f, &e) && v.documento().transmisiones.size() == 3, "y se reabre como suya " + e.toStdString());
     }
 
     std::printf("== un sistema nuevo (G12)\n");

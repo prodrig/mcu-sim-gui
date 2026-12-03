@@ -36,13 +36,14 @@ PlacaLeida lee_placa(const QString& texto_original, QString* error)
     QXmlStreamReader x(texto);
     int prof = 0;
     bool en_build = false;          // el <build> lo lee abre.cpp
+    bool en_bloque = false;         // <ilustracion> y <vista3d>: se copian tal cual
     PlacaLeida::Componente* co = nullptr;
     while (!x.atEnd()) {
         x.readNext();
         if (x.isEndElement()) {
             --prof;
             if (x.name() == QLatin1String("componente")) co = nullptr;
-            if (prof == 1) en_build = false;
+            if (prof == 1) en_build = en_bloque = false;
             continue;
         }
         if (!x.isStartElement()) continue;
@@ -50,13 +51,25 @@ PlacaLeida lee_placa(const QString& texto_original, QString* error)
         const auto at = x.attributes();
         const QString n = x.name().toString();
         if (prof == 2 && n == QLatin1String("build")) en_build = true;
-        if (en_build) continue;
+        if (prof == 2 && (n == QLatin1String("ilustracion") || n == QLatin1String("vista3d"))) {
+            en_bloque = true;
+            const QString t = elemento_tal_cual(texto_original, n);
+            if (n == QLatin1String("vista3d")) p.vista3d = t;
+            else p.ilustracion_tabla = t;
+            continue;
+        }
+        if (en_build || en_bloque) continue;
         if (prof == 1) {
             if (n != QLatin1String("placa")) {
                 if (error) *error = QStringLiteral("la raíz no es <placa>");
                 return {};
             }
-            p.nombre = at.value(QLatin1String("nombre")).toString();
+            for (const auto& a : at) {
+                const QString an = a.name().toString();
+                if (an == QLatin1String("nombre")) p.nombre = a.value().toString();
+                else if (an == QLatin1String("ilustracion")) p.ilustracion = a.value().toString();
+                else p.atributos.push_back({an, a.value().toString()});
+            }
         } else if (prof == 2 && n == QLatin1String("mcu")) {
             p.mcus.push_back({at.value(QLatin1String("tipo")).toString(),
                               at.value(QLatin1String("id")).toString()});
@@ -74,6 +87,8 @@ PlacaLeida lee_placa(const QString& texto_original, QString* error)
             PlacaLeida::Componente c;
             for (const auto& a : at) {
                 const QString an = a.name().toString();
+                // Las piezas por revisión de la PCB: dos con el mismo id
+                if (an == QLatin1String("revision")) p.no_soportado << QStringLiteral("<componente revision=>");
                 if (an == QLatin1String("tipo")) c.tipo = a.value().toString();
                 else if (an == QLatin1String("id")) c.id = a.value().toString();
                 else {
@@ -84,10 +99,26 @@ PlacaLeida lee_placa(const QString& texto_original, QString* error)
             }
             p.componentes.push_back(c);
             co = &p.componentes.back();
+        } else if (prof == 2 && n == QLatin1String("transmision")) {
+            Transmision t;
+            t.id = at.value(QLatin1String("id")).toString();
+            t.cadena = at.value(QLatin1String("cadena")).toString().split(QRegularExpression(QStringLiteral("\\s+")),
+                                                                           Qt::SkipEmptyParts);
+            for (const auto& a : at)
+                if (a.name() != QLatin1String("id") && a.name() != QLatin1String("cadena"))
+                    p.no_soportado << QStringLiteral("<transmision %1=>").arg(a.name().toString());
+            p.transmisiones.push_back(t);
+        } else if (prof == 3 && n == QLatin1String("ref") && co) {
+            co->refs.push_back({at.value(QLatin1String("nombre")).toString(),
+                                at.value(QLatin1String("componente")).toString()});
+            // pieza= es de un <sistema>: en una placa no se lee
+            for (const auto& a : at)
+                if (a.name() != QLatin1String("nombre") && a.name() != QLatin1String("componente"))
+                    p.no_soportado << QStringLiteral("<ref %1=>").arg(a.name().toString());
         } else if (prof == 3 && n == QLatin1String("pin") && co) {
             co->pines.push_back({at.value(QLatin1String("nombre")).toString(),
                                  at.value(QLatin1String("nodo")).toString()});
-        } else if (prof == 3 && co && n != QLatin1String("pin") && n != QLatin1String("ref")) {
+        } else if (prof == 3 && co && n != QLatin1String("pin")) {
             // Lo demás de dentro (<retardo>...), tal cual: si la pieza lo
             // admite lo dice su ficha, que aquí no se tiene
             Hijo h;
@@ -185,6 +216,38 @@ static QMap<QString, QStringList> redes_de(const PlacaLeida& p, const Catalogo& 
     return redes;
 }
 
+QString elemento_tal_cual(const QString& t, const QString& nombre)
+{
+    // Los comentarios, tapados con espacios: así una <vista3d> nombrada en un
+    // comentario no cuenta, y las posiciones son las del original
+    QString m = t;
+    static const QRegularExpression com(QStringLiteral("<!--.*?-->"), QRegularExpression::DotMatchesEverythingOption);
+    auto it = com.globalMatch(t);
+    while (it.hasNext()) {
+        const auto c = it.next();
+        m.replace(c.capturedStart(), c.capturedLength(), QString(c.capturedLength(), QLatin1Char(' ')));
+    }
+    const QRegularExpression ini(QStringLiteral("<%1[\\s/>]").arg(nombre));
+    const auto mi = ini.match(m);
+    if (!mi.hasMatch()) return {};
+    const int a = int(mi.capturedStart());
+    const int fin_tag = int(m.indexOf(QLatin1Char('>'), a));
+    if (fin_tag < 0) return {};
+    if (m.at(fin_tag - 1) == QLatin1Char('/')) return t.mid(a, fin_tag + 1 - a);
+    const QString cierre = QStringLiteral("</%1>").arg(nombre);
+    const int c = int(m.indexOf(cierre, fin_tag));
+    if (c < 0) return {};
+    return t.mid(a, c + cierre.size() - a);
+}
+
+void copia_placa(const PlacaLeida& p, Documento& d)
+{
+    d.atributos_placa = p.atributos;
+    d.transmisiones = p.transmisiones;
+    d.ilustracion = p.ilustracion_tabla;
+    d.vista3d = p.vista3d;
+}
+
 QStringList hijos_no_admitidos(const PlacaLeida::Componente& co, const Catalogo& c)
 {
     QStringList r;
@@ -251,6 +314,7 @@ Documento reconstruye(const PlacaLeida& p, const Catalogo& c, QString* motivo)
         i.fuente = QStringLiteral("piezas/") + co.tipo;
         i.atributos = co.atributos;
         i.hijos = co.hijos;
+        i.refs = co.refs;
         i.pos = sitio();
         // Una serie abierta: tantos como el mayor que use
         int mayor = 0;
@@ -285,6 +349,16 @@ Documento reconstruye(const PlacaLeida& p, const Catalogo& c, QString* motivo)
         return id + QLatin1Char('.') + ns[k - 1];
     };
     const auto redes = redes_de(p, c);
+    // La patilla de una pieza sola en su nodo no se puede dibujar: no hay con
+    // qué unirla, y al exportar se perdería su <pin>. (La de un conector, sí:
+    // sin <pin>, su nodo es el suyo, J1.3, y no cambia nada)
+    for (auto it = redes.cbegin(); it != redes.cend(); ++it)
+        if (it.key().startsWith(QLatin1String("ext:")) && it.value().size() == 1 &&
+            !nombres_pines.contains(id_de(it.value().front()))) {
+            if (motivo) *motivo = QStringLiteral("%1 está sola en el nodo %2: no hay con qué unirla")
+                                      .arg(it.value().front(), it.key().mid(4));
+            return {};
+        }
     for (auto it = redes.cbegin(); it != redes.cend(); ++it) {
         QStringList ts;
         for (const QString& m : it.value()) {
@@ -318,6 +392,7 @@ Documento reconstruye(const PlacaLeida& p, const Catalogo& c, QString* motivo)
             }
     }
     (void)id_mcu;
+    copia_placa(p, d);
     return d;
 }
 

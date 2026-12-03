@@ -17,7 +17,10 @@ La **contraparte de visualización gráfica de
 > placas que ha hecho, con sus comentarios, y edita los sistemas que ya
 > existen sin tocar lo que no cambia. Conserva y edita, en las propiedades,
 > los elementos que una pieza admite dentro de su `<componente>`, como los
-> `<retardo>` por pin de un chip lógico (rama `logica`). Su uso, en el §8 de la guía; su diseño,
+> `<retardo>` por pin de un chip lógico, y las `<ref>`, `<transmision>`,
+> `<ilustracion>` y `<vista3d>` de una placa; y reconstruye las placas que
+> ya existen conservando sus comentarios y su dibujo, con lo que la
+> `fresadora_3020` se edita (rama `logica`). Su uso, en el §8 de la guía; su diseño,
 > fase a fase, en [`doc/analisis_build.md`](doc/analisis_build.md) (G8 a G13).
 > Está en `src/construccion/` y en los mismos paquetes que la ventana.
 

@@ -26,6 +26,8 @@ using Particion = QSet<QStringList>;     // cada red, ordenada
 
 struct PlacaLeida {
     QString nombre;
+    QString ilustracion;                          // <placa ilustracion="...">, tal cual
+    QVector<QPair<QString, QString>> atributos;   // los demás de <placa>: giro, escala...
     struct Mcu { QString tipo, id; };
     QVector<Mcu> mcus;
     struct Nodo { QString id; bool externo = false, bus = false; QStringList une; };
@@ -35,16 +37,28 @@ struct PlacaLeida {
         QMap<QString, QString> atributos;
         QVector<QPair<QString, QString>> pines;   // nombre -> nodo
         QVector<Hijo> hijos;                      // lo demás de dentro: <retardo>...
+        QVector<Referencia> refs;                 // sus <ref>
     };
     QVector<Componente> componentes;
+    QVector<Transmision> transmisiones;
+    QString ilustracion_tabla, vista3d;           // el elemento entero, tal cual, con sus comentarios
     QStringList no_soportado;     // lo que mcu-sim-build todavía no dibuja
 };
 
 // Lee un XML de placa. Los comentarios se quitan antes: algunas placas llevan
-// «--» dentro, que mcu-sim acepta y un lector de XML estricto no
+// «--» dentro, que mcu-sim acepta y un lector de XML estricto no. La
+// <ilustracion> y la <vista3d> se copian del texto ORIGINAL, con ellos
 PlacaLeida lee_placa(const QString& texto, QString* error = nullptr);
 
 Particion particion(const PlacaLeida& p, const Catalogo& c);
+
+// El texto de un elemento de primer nivel de <placa> (`<vista3d ...>` hasta
+// su cierre), tal cual: con sus comentarios. Vacío si no está
+QString elemento_tal_cual(const QString& texto, const QString& nombre);
+
+// Lo que se copia de una placa leída a su documento: atributos de la placa,
+// cadenas, <ilustracion> y <vista3d>
+void copia_placa(const PlacaLeida& p, Documento& d);
 
 // Los <hijo> de un <componente> que la ficha de su tipo no admite, como
 // «<retardo>». Si la biblioteca no conoce el tipo, ninguno: se conservan

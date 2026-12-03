@@ -110,6 +110,18 @@ FichaPieza lee_pieza(const QString& ruta, QString* error)
                 } else {
                     f.series.push_back({a(x, "prefijo"), desde});
                 }
+            } else if (n == QLatin1String("referencia")) {
+                RefFicha r;
+                const QString ns = a(x, "nombre");
+                r.serie = ns.contains(QLatin1String("..."));
+                for (const QString& k : ns.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+                    const QString t = k.trimmed();
+                    if (!t.isEmpty() && t != QLatin1String("...") && !t.contains(QLatin1Char(' ')))
+                        r.nombres << t;
+                }
+                r.tipo = a(x, "tipo");
+                r.texto = x.readElementText().simplified();
+                f.referencias.push_back(r);
             } else if (n == QLatin1String("hijo")) {
                 HijoFicha h;
                 h.nombre = a(x, "nombre");
