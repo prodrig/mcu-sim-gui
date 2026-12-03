@@ -871,7 +871,42 @@ void VistaPlaca::prepara(Capa& cp)
                 w.intensidad = o.id_obs;
                 w.i_max = std::max(std::abs(o.min), std::abs(o.max));
             }
-            if (o.interesante && !o.alarma && !es_01(o)) rotulos.push_back(&o);
+            if (o.interesante && !o.alarma && !es_01(o) && o.unidad != QLatin1String("nivel"))
+                rotulos.push_back(&o);
+        }
+        // Los niveles: su elemento, <pieza>.<observable>, del de la tabla o
+        // del nombre de la pieza
+        for (const ObservableGui& o : pz.observables) {
+            if (o.unidad != QLatin1String("nivel")) continue;
+            QString el = id_de_nivel(e.elemento, o.nombre);
+            if (!cp.dibujo->existe(el)) el = id_de_nivel(pz.id_local, o.nombre);
+            if (!cp.dibujo->existe(el)) continue;
+            Viva::Nivel n;
+            n.id = quint16(o.id_obs);
+            n.elemento = el;
+            n.caja = cp.dibujo->caja(el);
+            // Un hilo es largo y fino; lo demás, una casilla
+            n.hilo = std::max(n.caja.width(), n.caja.height()) >= 4 * std::min(n.caja.width(), n.caja.height());
+            n.marca = new QGraphicsRectItem(n.caja, cp.raiz);
+            n.marca->setPen(Qt::NoPen);
+            n.marca->setZValue(5);
+            n.marca->setVisible(false);
+            n.marca->setAcceptedMouseButtons(Qt::NoButton);
+            n.marca->setToolTip(QStringLiteral("%1.%2").arg(pz.id_local, o.nombre));
+            n.texto = new QGraphicsSimpleTextItem(QStringLiteral("X"), cp.raiz);
+            QFont f = n.texto->font();
+            f.setPixelSize(20);
+            f.setBold(true);
+            n.texto->setFont(f);
+            n.texto->setZValue(6);
+            n.texto->setVisible(false);
+            n.texto->setAcceptedMouseButtons(Qt::NoButton);
+            // El alto: el de la letra de los rótulos del dibujo en un hilo, y
+            // el 70 % de la casilla
+            const double alto = n.hilo ? std::max(lienzo.height() / 30.0, 4.0 * std::min(n.caja.width(), n.caja.height()))
+                                       : 0.7 * n.caja.height();
+            n.texto->setScale(alto / n.texto->boundingRect().height());
+            w.niveles.push_back(n);
         }
         // El efecto: el de la tabla, si lo dice; si no, el de la declaración
         w.efecto = e.efecto;
@@ -1205,6 +1240,8 @@ void VistaPlaca::pon_valor(quint16 id_obs, float valor)
             coloca_etiqueta(t);
         }
     }
+    for (Viva::Nivel& n : w.niveles)
+        if (n.id == id_obs) pinta_nivel(n, valor);
     const int fila = w.display.indexOf(int(id_obs));
     if (fila >= 0) {
         QGraphicsSimpleTextItem* t = w.cifras[fila];
@@ -1346,6 +1383,80 @@ void VistaPlaca::repinta(Viva& w)
     }
     const QString a = l.join(QLatin1Char('\n'));
     if (w.item->toolTip() != a) w.item->setToolTip(a);
+}
+
+QString VistaPlaca::texto_de_nivel(float v)
+{
+    switch (int(std::lround(v))) {
+    case 0: return QStringLiteral("0");
+    case 1: return QStringLiteral("1");
+    case 3: return QStringLiteral("Z");
+    case 4: return QString(QChar(0x2248));     // ≈, conmutando
+    default: return QStringLiteral("X");
+    }
+}
+
+QColor VistaPlaca::color_de_nivel(float v)
+{
+    switch (int(std::lround(v))) {
+    case 0: return QColor(0x15, 0x65, 0xc0);   // azul
+    case 1: return QColor(0x2e, 0x7d, 0x32);   // verde
+    case 3: return QColor(0x9e, 0x9e, 0x9e);   // gris: suelto
+    case 4: return QColor(0xef, 0x8f, 0x00);   // ámbar: conmutando
+    default: return QColor(0xc6, 0x28, 0x28);  // rojo: X
+    }
+}
+
+QString VistaPlaca::id_de_nivel(const QString& elemento, const QString& observable)
+{
+    QString o;
+    for (const QChar c : observable) {
+        if (c == QLatin1Char('\'')) o += QLatin1Char('p');
+        else if (c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char('-')) o += c;
+        else o += QLatin1Char('_');
+    }
+    return elemento + QLatin1Char('.') + o;
+}
+
+void VistaPlaca::pinta_nivel(Viva::Nivel& n, float v)
+{
+    const QColor c = color_de_nivel(v);
+    n.marca->setBrush(c);
+    n.marca->setVisible(true);
+    n.texto->setText(texto_de_nivel(v));
+    n.texto->setBrush(n.hilo ? c : QColor(Qt::white));
+    const QRectF b = n.texto->boundingRect();
+    const double k = n.texto->scale();
+    // Un hilo: el valor ENCIMA, centrado; una casilla: DENTRO
+    const double x = n.caja.center().x() - b.width() * k / 2;
+    const double y = n.hilo ? n.caja.top() - b.height() * k
+                            : n.caja.center().y() - b.height() * k / 2;
+    n.texto->setPos(x, y);
+    n.texto->setVisible(true);
+}
+
+int VistaPlaca::niveles(const QString& placa_id, bool todas) const
+{
+    int k = 0;
+    for (const Viva& w : vivas_)
+        if (todas || w.capa->placa_id == placa_id) k += int(w.niveles.size());
+    return k;
+}
+
+QGraphicsRectItem* VistaPlaca::marca_nivel(quint16 id_obs) const
+{
+    for (const Viva& w : vivas_)
+        for (const Viva::Nivel& n : w.niveles)
+            if (n.id == id_obs) return n.marca;
+    return nullptr;
+}
+
+QGraphicsSimpleTextItem* VistaPlaca::texto_nivel(quint16 id_obs) const
+{
+    for (const Viva& w : vivas_)
+        for (const Viva::Nivel& n : w.niveles)
+            if (n.id == id_obs) return n.texto;
+    return nullptr;
 }
 
 void VistaPlaca::parpadea()
@@ -2367,6 +2478,22 @@ VistaIlustracion::VistaIlustracion(const PlacaGui& placa, QWidget* padre)
         barra->addWidget(copiar_xml_);
         barra->addWidget(guardar_xml_);
         barra->addStretch(1);
+        // Fase L3: la leyenda de los niveles, solo con hilos de nivel a la vista
+        leyenda_ = new QLabel(this);
+        leyenda_->setObjectName(QStringLiteral("leyenda_niveles"));
+        {
+            QStringList t;
+            for (float v : {1.f, 0.f, 2.f, 3.f, 4.f})
+                t << QStringLiteral("<b style=\"color:%1\">%2</b>")
+                         .arg(VistaPlaca::color_de_nivel(v).name(), VistaPlaca::texto_de_nivel(v).toHtmlEscaped());
+            leyenda_->setText(tr("Niveles: %1").arg(t.join(QStringLiteral(" &nbsp;"))));
+        }
+        leyenda_->setToolTip(tr("Sobre cada hilo de un chip lógico, el nivel que ve el chip: 1, 0, X "
+                                "(indeterminado: entre VIL y VIH, o al aire), Z (suelto: alta "
+                                "impedancia o sin alimentación) y ≈ (ha cambiado más de una vez en "
+                                "el último 1/60 s: conmutando)"));
+        leyenda_->setVisible(false);
+        barra->addWidget(leyenda_);
         barra->addWidget(ajustar_);
         // Plan §40: UN «Abrir dibujo...», con las placas en un desplegable a su
         // izquierda, en vez de uno en la fila de cada placa
@@ -2519,7 +2646,13 @@ bool VistaIlustracion::pon_dibujo(const QString& placa_id, const QByteArray& svg
     r.informe->setText((inf.resumen() + en_bandeja).toHtmlEscaped());
     r.informe->setToolTip(det.join(QLatin1Char('\n')));
     r.informe->setEnabled(true);
+    actualiza_leyenda();
     return true;
+}
+
+void VistaIlustracion::actualiza_leyenda()
+{
+    if (leyenda_) leyenda_->setVisible(vista_->niveles() > 0);
 }
 
 void VistaIlustracion::pon_valor(quint16 id_obs, float valor)

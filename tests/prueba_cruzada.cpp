@@ -30,7 +30,10 @@
 // su doc/analisis_msp430.md): la MSP-EXP430FR4133 con la demo de TI, su vidrio
 // LCD1 como una imagen que cambia, el estado de la CPU (LPM0 en la G2ET, que no
 // es estar parada) y los puentes de J101 como interruptores; y los dibujos nuevos de
-// las LaunchPad FR5969, FR5994 y FR6989.
+// las LaunchPad FR5969, FR5994 y FR6989. Y G12, desde la rama logica (L3
+// de su doc/analisis_logica_7400.md): el banco del 74HC00, sus 12
+// observables de unidad `nivel`, un hilo en su dibujo por cada uno, y la NAND
+// en las muestras.
 //
 // Necesita un `mcu-sim` compilado y su árbol de fuentes, porque las placas y
 // los firmwares están allí. Se le dicen con dos variables de entorno:
@@ -891,6 +894,67 @@ int main(int argc, char** argv)
                       s.ilustraciones()[0].svg.contains("id=\"S3\""),
                   std::string("con sus LED, su CPU y su dibujo, ") + b + ".svg");
         p.waitForFinished(30000);
+    }
+    // -------------------------------------------------------------------------
+    std::printf("G12 Un chip logico: el 74HC00 del banco, con sus niveles\n");
+    {
+        Sesion s;
+        s.escucha(QHostAddress::LocalHost, 0);
+        int listos = 0, fines = 0;
+        quint64 t_inst = 0;
+        QHash<quint64, QHash<quint16, float>> m;
+        QObject::connect(&s, &Sesion::listo, [&] { ++listos; });
+        QObject::connect(&s, &Sesion::fin, [&](quint32, qint32, quint64) { ++fines; });
+        QObject::connect(&s, &Sesion::instantanea, [&](quint64 t, quint32) { t_inst = t; });
+        QObject::connect(&s, &Sesion::muestra, [&](quint16 id, float v) { m[t_inst][id] = v; });
+        QProcess p;
+        p.setWorkingDirectory(src);
+        p.start(sim, {"placas/logica_banco.xml", "--ms=80",
+                      "--gui", QStringLiteral("127.0.0.1:%1").arg(s.puerto())});
+        comprueba(espera([&] { return listos == 1; }, 20000), "saluda");
+        int a = -1, b = -1, y = -1, sa = -1, sb = -1, niveles = 0;
+        QStringList nombres;
+        for (const PiezaGui& pz : s.placa().piezas) {
+            if (pz.id == "B/SA" && !pz.mandos.isEmpty()) sa = pz.idx;
+            if (pz.id == "B/SB" && !pz.mandos.isEmpty()) sb = pz.idx;
+            if (pz.id != "U/U1") continue;
+            for (const ObservableGui& o : pz.observables) {
+                if (o.unidad != "nivel") continue;
+                ++niveles;
+                nombres << o.nombre;
+                if (o.nombre == "1A") a = o.id_obs;
+                if (o.nombre == "1B") b = o.id_obs;
+                if (o.nombre == "1Y") y = o.id_obs;
+            }
+        }
+        comprueba(niveles == 12 && a >= 0 && b >= 0 && y >= 0 && sa >= 0 && sb >= 0,
+                  "U/U1, el 74HC00, con sus 12 observables de unidad nivel, y los dos pulsadores");
+        // El dibujo de la placa U: un elemento U1.<observable> por nivel
+        const Sesion::Ilustracion* il = nullptr;
+        for (const auto& x : s.ilustraciones())
+            if (x.placas.contains("U")) il = &x;
+        bool todos = il != nullptr;
+        for (const QString& n : nombres) todos = todos && il->svg.contains("id=\"U1." + n.toUtf8() + "\"");
+        comprueba(todos, "y su dibujo trae, para cada uno, su hilo U1.<patilla>: lo que la ventana colorea");
+        s.suscribe(1000000, {quint16(a), quint16(b), quint16(y)});
+        // Los instantes, el primero absoluto y los demás desde el anterior
+        s.ordena(QVector<Orden>{{10000000ull, quint16(sa), 0, 1.f}, {0ull, quint16(sb), 0, 1.f},
+                                {30000000ull, quint16(sb), 0, 0.f}});
+        comprueba(s.arranca(RIT_LIBRE) && espera([&] { return fines == 1; }, 30000),
+                  "SA y SB pulsados a los 10 ms, SB suelto a los 40, y 80 ms simulados");
+        const auto t5 = m.value(5000000ull), t15 = m.value(15000000ull), t30 = m.value(30000000ull),
+                   t60 = m.value(60000000ull);
+        comprueba(t5.value(quint16(a), -1) == 0.f && t5.value(quint16(y), -1) == 4.f,
+                  "a los 5 ms: 1A a 0, y 1Y ≈ (4): ha cambiado al encender, hace menos de 1/60 s");
+        comprueba(t15.value(quint16(a), -1) == 4.f, "a los 15 ms, 1A ≈: dos cambios en el último 1/60 s, al encender y al pulsar");
+        comprueba(t30.value(quint16(a), -1) == 1.f && t30.value(quint16(b), -1) == 1.f &&
+                      t30.value(quint16(y), -1) == 0.f,
+                  "a los 30 ms, los dos pulsados: 1A y 1B a 1, y 1Y a 0");
+        comprueba(t60.value(quint16(b), -1) == 0.f && t60.value(quint16(y), -1) == 1.f,
+                  "y a los 60 ms, con SB suelto, 1Y otra vez a 1");
+        const bool acabo = p.state() == QProcess::NotRunning || p.waitForFinished(30000);
+        comprueba(acabo && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
+                  "y mcu-sim termina con codigo 0");
     }
     return resultado();
 }

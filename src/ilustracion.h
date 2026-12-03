@@ -328,6 +328,18 @@ public:
     QGraphicsSimpleTextItem* etiqueta(quint16 id_obs) const { return etiquetas_.value(id_obs, nullptr); }
     // El color que se ha sacado del elemento para su halo
     QColor color(int pieza) const;
+    // Fase L3: cuántos elementos de NIVEL hay en el dibujo (de una placa, o
+    // de todas con placa_id vacío y `todas`), y el texto y el color de uno
+    // -el de un observable de unidad `nivel`-, o nullptr si no está
+    int niveles(const QString& placa_id = QString(), bool todas = true) const;
+    QGraphicsRectItem*       marca_nivel(quint16 id_obs) const;
+    QGraphicsSimpleTextItem* texto_nivel(quint16 id_obs) const;
+    // El texto y el color de un nivel: 0, 1, X, Z o ≈ (0 a 4)
+    static QString texto_de_nivel(float v);
+    static QColor  color_de_nivel(float v);
+    // El id del elemento de un observable de nivel: «U1.1A»; lo que no vale
+    // en un id se cambia («QH'» es «QHp»)
+    static QString id_de_nivel(const QString& elemento, const QString& observable);
 
     static constexpr int PARPADEO_MS = 500;
 
@@ -509,6 +521,19 @@ private:
         // Con `display`: lo que se escribe en cada fila, y su texto
         QVector<int>                      display;
         QVector<QGraphicsSimpleTextItem*> cifras;
+        // Los NIVELES (fase L3 de doc/analisis_logica_7400.md de mcu-sim): un
+        // observable de unidad `nivel` y el elemento <pieza>.<observable> del
+        // dibujo -el hilo `U1.1A`, la casilla `U1.SR0`-, coloreado, con su
+        // valor encima (un hilo) o dentro (una casilla)
+        struct Nivel {
+            quint16 id = 0;
+            QString elemento;
+            QRectF  caja;
+            bool    hilo = true;
+            QGraphicsRectItem*       marca = nullptr;
+            QGraphicsSimpleTextItem* texto = nullptr;
+        };
+        QVector<Nivel> niveles;
         // Con `desplaza`: los que lo mueven, y cuánto cada uno por unidad
         QVector<int>     desplaza;
         QVector<QPointF> vectores;
@@ -522,6 +547,7 @@ private:
     void prepara(Capa& c);
     void reindexa();
     void repinta(Viva& v);
+    void pinta_nivel(Viva::Nivel& n, float v);
     void coloca_cifras(Viva& w, int fila);
 public:
     // El texto de una fila de un display (`display`): pública porque se prueba sola
@@ -704,6 +730,9 @@ private:
     bool                         xml_escrito_ = false;
     bool                         cambiada_ = false;   // algo nuevo desde que se entró
     QLabel*                      ayuda_edicion_ = nullptr;
+    // Fase L3: la leyenda de los colores de los niveles, si el dibujo los tiene
+    QLabel*                      leyenda_ = nullptr;
+    void actualiza_leyenda();
     // Plan §39: «Todas las conexiones»; si las enseñó la edición y nadie las
     // ha tocado desde entonces; y si las está cambiando ella misma
     QToolButton*                 todas_ = nullptr;

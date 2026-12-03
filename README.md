@@ -24,6 +24,12 @@ La **contraparte de visualización gráfica de
 > fase a fase, en [`doc/analisis_build.md`](doc/analisis_build.md) (G8 a G13).
 > Está en `src/construccion/` y en los mismos paquetes que la ventana.
 
+> **Los chips lógicos de la serie 7400** (rama `logica`, fase L3 de
+> `doc/analisis_logica_7400.md` de `mcu-sim`): la ilustración pinta el
+> nivel de cada patilla sobre su hilo —1, 0, X, Z o ≈ conmutando—, con un
+> color cada uno, por la unidad `nivel` de sus observables y sin saber qué es
+> un 7400.
+
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.
 > Lo que hay hoy:

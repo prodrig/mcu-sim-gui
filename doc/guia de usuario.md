@@ -233,7 +233,13 @@ placa con su dibujo, y sobre él lo que pasa:
 * la imagen de la pantalla;
 * los displays de los aparatos —lo que gasta la fuente de laboratorio, las
   cotas de la fresadora—, escritos dentro;
-* los carros de la fresadora, que se mueven, y la pieza, con lo mecanizado.
+* los carros de la fresadora, que se mueven, y la pieza, con lo mecanizado;
+* en un chip lógico de la serie 7400 —`placas/logica/74hc00.xml` de
+  `mcu-sim`, o el banco `placas/logica_banco.xml`—, el **nivel de cada
+  patilla** sobre su hilo: **1** en verde, **0** en azul, **X** en rojo
+  (indeterminado: una entrada al aire o entre VIL y VIH), **Z** en gris
+  (suelta: deshabilitada o sin alimentación) y **≈** en ámbar (ha cambiado
+  más de una vez en el último 1/60 s: un reloj). La leyenda sale arriba.
 
 Ctrl+rueda acerca o aleja, y «Ajustar» vuelve a enseñarlo todo.
 

@@ -261,6 +261,7 @@ Los efectos también salen de la declaración, no del tipo:
 | Con `alarma="si"` (`sobrecorriente`) | Contorno rojo que parpadea sobre el elemento |
 | Cualquier otro numérico | Una etiqueta pequeña al lado, y el valor en la ayuda emergente |
 | 0/1 de un pulsador (`pulsado`) | La tapa hundida (el mismo efecto que pulsar con el ratón) |
+| De unidad `nivel` (el `1A` de un chip lógico) | **Nivel**: el elemento `<pieza>.<observable>` del dibujo, coloreado, con su valor escrito |
 
 `mcusim:efecto` o la tabla de enlaces cambian el efecto de un elemento:
 `brillo`, `opacidad`, `color`, `visible`, `texto`; y más adelante `rotacion`
@@ -318,6 +319,24 @@ al cargar. `mcusim:color` lo fija a mano.
 3,0 V de Vf apenas conduce, se verá más tenue que la verde sin que la ventana
 sepa por qué: lo dice la corriente. Es la ventaja de derivar el efecto de un
 observable físico y no de un 0/1.
+
+**Los niveles** (fase L3 de `doc/analisis_logica_7400.md` de `mcu-sim`,
+rama `logica`, 03-12-2026). Un observable de unidad `nivel` —el de cada
+patilla de un chip de la serie 7400, de 0 a 4: 0, 1, X = 2, Z = 3 y 4 si ha
+cambiado más de una vez en el último 1/60 s— no lleva etiqueta: se pinta en
+SU elemento, el `<pieza>.<observable>` del dibujo (`U1.1A`, el hilo de la
+patilla 1A; `U1.SR0`, la casilla de un bit interno), sin tabla de enlaces. Si
+la tabla le da otro elemento a la pieza, primero se busca con ese; lo que no
+vale en un id se cambia (`QH'` es `QHp`). Encima del elemento va un
+rectángulo del color del nivel —**verde** 1, **azul** 0, **rojo** X, **gris**
+Z, **ámbar** ≈— y el valor: ENCIMA si el elemento es un hilo (cuatro veces más
+largo que ancho), del mismo color, y DENTRO si es una casilla, en blanco.
+Hasta la primera muestra, nada. La pestaña lleva arriba la leyenda de los
+colores, solo si el dibujo tiene algún nivel. La ventana sigue sin saber qué
+es un 7400: sabe pintar una unidad. Pruebas: I29 de `prueba_ilustracion`
+(píxeles, con muestras falsas) y G12 de `prueba_cruzada` (el banco del 74HC00
+con el `mcu-sim` de verdad: sus 12 niveles, un hilo por cada uno en su
+dibujo, y la NAND en las muestras).
 
 ## 9. Los mandos sobre el dibujo
 

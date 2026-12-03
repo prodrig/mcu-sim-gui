@@ -125,6 +125,12 @@
 //   I25 UN LED RGB: los canales de color de una pieza se MEZCLAN en un solo
 //       halo -rojo y verde, amarillo; los tres, blanco-; el panel pinta cada
 //       0/1 de su color, y el dibujo generado le da un encapsulado claro.
+//   I29 (fase L3 de analisis_logica_7400.md de mcu-sim) LOS NIVELES: cada
+//       observable de unidad `nivel` colorea el elemento <pieza>.<observable>
+//       del dibujo -verde 1, azul 0, rojo X, gris Z, ámbar ≈- y escribe su
+//       valor encima de un hilo o dentro de una casilla, sin etiqueta debajo;
+//       lo que no vale en un id se cambia (QH' es QHp); y la pestaña lleva la
+//       leyenda solo si hay niveles.
 // =============================================================================
 #include <QApplication>
 #include <QGraphicsEllipseItem>
@@ -3369,6 +3375,96 @@ int main(int argc, char** argv)
                       std::abs(im->sceneBoundingRect().top() - (antes.top() - 15)) < 0.01 &&
                       std::abs(im->sceneBoundingRect().left() - antes.left()) < 0.01,
                   "mesa = 10 mm: el elemento sube 15 y la imagen con el, encima");
+    }
+
+    // -------------------------------------------------------------------------
+    // I29: los niveles de un chip lógico (fase L3 de analisis_logica_7400.md)
+    // -------------------------------------------------------------------------
+    std::printf("I29 Los niveles: cada hilo de un chip logico, con el suyo\n");
+    {
+        const char* PLACA_U =
+            "<placa nombre=\"chip\">\n"
+            "  <componente tipo=\"Logica\" id=\"U1\" ref=\"74HC00\"><pin nombre=\"VCC\" nodo=\"PA0\"/></componente>\n"
+            "</placa>\n";
+        const char* CAT_U =
+            "<catalogo>\n"
+            "  <pieza idx=\"0\" id=\"U1\" tipo=\"Logica\">\n"
+            "    <observable idx=\"0\" id_obs=\"0\" nombre=\"1A\" unidad=\"nivel\" min=\"0\" max=\"4\" interesante=\"si\"/>\n"
+            "    <observable idx=\"1\" id_obs=\"1\" nombre=\"1Y\" unidad=\"nivel\" min=\"0\" max=\"4\" interesante=\"si\"/>\n"
+            "    <observable idx=\"2\" id_obs=\"2\" nombre=\"SR0\" unidad=\"nivel\" min=\"0\" max=\"4\" interesante=\"si\"/>\n"
+            "    <observable idx=\"3\" id_obs=\"3\" nombre=\"QH'\" unidad=\"nivel\" min=\"0\" max=\"4\" interesante=\"si\"/>\n"
+            "    <observable idx=\"4\" id_obs=\"4\" nombre=\"VCC\" unidad=\"V\" min=\"0\" max=\"7\" interesante=\"si\"/>\n"
+            "  </pieza>\n"
+            "</catalogo>\n";
+        // 1A, un hilo; SR0, una casilla; QH', un hilo con el id cambiado; 1Y
+        // no está en el dibujo
+        const char* DIBUJO_U =
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\">\n"
+            "  <rect x=\"0\" y=\"0\" width=\"200\" height=\"100\" fill=\"#ffffff\"/>\n"
+            "  <rect id=\"U1\" x=\"10\" y=\"10\" width=\"180\" height=\"80\" fill=\"none\" stroke=\"#555555\"/>\n"
+            "  <rect id=\"U1.1A\" x=\"20\" y=\"48\" width=\"60\" height=\"4\" fill=\"#8a96a3\"/>\n"
+            "  <rect id=\"U1.SR0\" x=\"120\" y=\"35\" width=\"30\" height=\"30\" fill=\"#dddddd\"/>\n"
+            "  <rect id=\"U1.QHp\" x=\"20\" y=\"80\" width=\"60\" height=\"3\" fill=\"#8a96a3\"/>\n"
+            "</svg>\n";
+        comprueba(VistaPlaca::id_de_nivel("U1", "QH'") == "U1.QHp" && VistaPlaca::id_de_nivel("U1", "1A") == "U1.1A",
+                  "el id de un nivel: U1.1A, y lo que no vale en un id, cambiado: U1.QHp");
+        comprueba(VistaPlaca::texto_de_nivel(0) == "0" && VistaPlaca::texto_de_nivel(1) == "1" &&
+                      VistaPlaca::texto_de_nivel(2) == "X" && VistaPlaca::texto_de_nivel(3) == "Z" &&
+                      VistaPlaca::texto_de_nivel(4) == QString(QChar(0x2248)),
+                  "0, 1, X, Z y ≈");
+        const PlacaGui p = placa_de(PLACA_U, CAT_U);
+        QString e;
+        std::unique_ptr<VistaPlaca> v(VistaPlaca::crea(p, QString(), DIBUJO_U, p.tabla_de(QString()), e));
+        comprueba(v != nullptr, "la vista se construye " + e.toStdString());
+        if (!v) return resultado();
+        v->resize(800, 400);
+        v->show();
+        espera([] { return false; }, 50);
+        comprueba(v->niveles() == 3 && v->marca_nivel(0) && v->marca_nivel(2) && v->marca_nivel(3) &&
+                      !v->marca_nivel(1),
+                  "tres niveles en el dibujo: 1A, SR0 y QH'; 1Y no tiene elemento");
+        comprueba(!v->etiqueta(0) && !v->etiqueta(2) && v->etiqueta(4),
+                  "los niveles no llevan etiqueta debajo; VCC, si");
+        comprueba(!v->marca_nivel(0)->isVisible() && !v->texto_nivel(0)->isVisible(),
+                  "sin muestra, nada encima");
+        const QVector<quint16> obs = v->observados();
+        comprueba(obs.contains(0) && obs.contains(2) && obs.contains(3), "y se suscriben");
+        v->pon_valor(0, 1.f);
+        v->pon_valor(2, 0.f);
+        v->pon_valor(3, 2.f);
+        espera([] { return false; }, 20);
+        QGraphicsSimpleTextItem* t1 = v->texto_nivel(0);
+        QGraphicsSimpleTextItem* t2 = v->texto_nivel(2);
+        const QRectF hilo(20, 48, 60, 4), casilla(120, 35, 30, 30);
+        const QRectF r1 = t1->mapRectToParent(t1->boundingRect());
+        const QRectF r2 = t2->mapRectToParent(t2->boundingRect());
+        comprueba(t1->text() == "1" && t1->isVisible() && r1.bottom() <= hilo.top() + 0.5 &&
+                      std::abs(r1.center().x() - hilo.center().x()) < 1,
+                  "1A a 1: «1» encima del hilo, centrado");
+        comprueba(t2->text() == "0" && casilla.contains(r2), "SR0 a 0: «0» dentro de su casilla");
+        comprueba(v->texto_nivel(3)->text() == "X", "QH' a X");
+        const QImage img = v->imagen(800);
+        comprueba(parecido(en(img, *v, 50, 50), VistaPlaca::color_de_nivel(1).rgb(), 30),
+                  "el hilo 1A, verde: " + hex(en(img, *v, 50, 50)).toStdString());
+        comprueba(parecido(en(img, *v, 123, 38), VistaPlaca::color_de_nivel(0).rgb(), 30),
+                  "la casilla SR0, azul: " + hex(en(img, *v, 123, 38)).toStdString());
+        comprueba(parecido(en(img, *v, 50, 81.5), VistaPlaca::color_de_nivel(2).rgb(), 30),
+                  "el hilo QH', rojo: " + hex(en(img, *v, 50, 81.5)).toStdString());
+        v->pon_valor(0, 4.f);
+        v->pon_valor(2, 3.f);
+        comprueba(t1->text() == QString(QChar(0x2248)) &&
+                      v->marca_nivel(0)->brush().color() == VistaPlaca::color_de_nivel(4) &&
+                      t2->text() == "Z" && v->marca_nivel(2)->brush().color() == VistaPlaca::color_de_nivel(3),
+                  "conmutando, ≈ en ámbar; suelto, Z en gris");
+
+        // La leyenda de la pestaña, solo con niveles
+        VistaIlustracion il(p);
+        QString e2;
+        QLabel* ley = il.findChild<QLabel*>("leyenda_niveles");
+        comprueba(ley && ley->isHidden(), "la pestaña, con el dibujo generado: sin leyenda");
+        comprueba(il.pon_dibujo(QString(), DIBUJO_U, p.tabla_de(QString()), e2) && ley && !ley->isHidden() &&
+                      ley->text().contains(VistaPlaca::color_de_nivel(1).name()),
+                  "con hilos de nivel en el dibujo: la leyenda de los colores " + e2.toStdString());
     }
 
     return resultado();
