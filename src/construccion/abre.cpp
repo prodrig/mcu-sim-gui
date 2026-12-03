@@ -234,6 +234,18 @@ Abierta abre_placa(const QString& texto, const Catalogo& c)
         return i;
     };
     (void)componente_de;
+    // Los <retardo>... de un <componente>: los que su ficha admite. Los demás
+    // se dicen, y se pierden al exportar
+    auto hijos_de = [&](const PlacaLeida::Componente& co) {
+        const QStringList no = hijos_no_admitidos(co, c);
+        if (!no.isEmpty())
+            ab.avisos << QStringLiteral("%1: lleva %2, que un %3 no admite: se pierde al exportarla")
+                             .arg(co.id, no.join(QStringLiteral(", ")), co.tipo);
+        QVector<Hijo> r;
+        for (const Hijo& h : co.hijos)
+            if (!no.contains(QLatin1Char('<') + h.nombre + QLatin1Char('>'))) r.push_back(h);
+        return r;
+    };
 
     QRectF marco;
     bool hay_build = false;
@@ -267,9 +279,11 @@ Abierta abre_placa(const QString& texto, const Catalogo& c)
             i.giro = int(num(at, "giro")) % 360;
             i.escala = num(at, "escala", 1.0);
             i.detalle = at.value(QLatin1String("dibujo")) == QLatin1String("detalle");
-            if (co)
+            if (co) {
                 for (auto it = co->atributos.cbegin(); it != co->atributos.cend(); ++it)
                     i.atributos.insert(it.key(), it.value());
+                i.hijos = hijos_de(*co);
+            }
             d.instancias.push_back(i);
         } else if (dentro && x.name() == QLatin1String("conexion")) {
             Conexion k;
@@ -319,6 +333,7 @@ Abierta abre_placa(const QString& texto, const Catalogo& c)
         auto i = instancia_de(QString(), co.tipo, false, &co, &aviso);
         if (!aviso.isEmpty()) ab.avisos << co.id + QStringLiteral(": ") + aviso;
         i->atributos = co.atributos;
+        i->hijos = hijos_de(co);
         a_la_bandeja(*i, co.id);
     }
     if (!ab.bandeja.isEmpty())

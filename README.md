@@ -15,7 +15,9 @@ La **contraparte de visualización gráfica de
 > como en la ilustración—, y escribe el XML y el SVG que `mcu-sim` y esta
 > ventana usan tal cual, validados antes con `mcu-sim --valida`. Reabre las
 > placas que ha hecho, con sus comentarios, y edita los sistemas que ya
-> existen sin tocar lo que no cambia. Su uso, en el §8 de la guía; su diseño,
+> existen sin tocar lo que no cambia. Conserva y edita, en las propiedades,
+> los elementos que una pieza admite dentro de su `<componente>`, como los
+> `<retardo>` por pin de un chip lógico (rama `logica`). Su uso, en el §8 de la guía; su diseño,
 > fase a fase, en [`doc/analisis_build.md`](doc/analisis_build.md) (G8 a G13).
 > Está en `src/construccion/` y en los mismos paquetes que la ventana.
 

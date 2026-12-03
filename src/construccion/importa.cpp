@@ -87,6 +87,16 @@ PlacaLeida lee_placa(const QString& texto_original, QString* error)
         } else if (prof == 3 && n == QLatin1String("pin") && co) {
             co->pines.push_back({at.value(QLatin1String("nombre")).toString(),
                                  at.value(QLatin1String("nodo")).toString()});
+        } else if (prof == 3 && co && n != QLatin1String("pin") && n != QLatin1String("ref")) {
+            // Lo demás de dentro (<retardo>...), tal cual: si la pieza lo
+            // admite lo dice su ficha, que aquí no se tiene
+            Hijo h;
+            h.nombre = n;
+            for (const auto& a : at) h.atributos.push_back({a.name().toString(), a.value().toString()});
+            co->hijos.push_back(h);
+        } else if (prof == 4 && co) {
+            p.no_soportado << QStringLiteral("<%1> dentro de <%2>").arg(n, co->hijos.isEmpty() ? QStringLiteral("pin")
+                                                                                              : co->hijos.back().nombre);
         } else if (prof == 2 || (prof == 3 && n != QLatin1String("pin"))) {
             p.no_soportado << QStringLiteral("<%1>").arg(n);
         }
@@ -175,6 +185,17 @@ static QMap<QString, QStringList> redes_de(const PlacaLeida& p, const Catalogo& 
     return redes;
 }
 
+QStringList hijos_no_admitidos(const PlacaLeida::Componente& co, const Catalogo& c)
+{
+    QStringList r;
+    const FichaPieza* f = c.pieza(co.tipo);
+    if (!f) return r;
+    for (const Hijo& h : co.hijos)
+        if (!f->admite_hijo(h.nombre) && !r.contains(QLatin1Char('<') + h.nombre + QLatin1Char('>')))
+            r << QLatin1Char('<') + h.nombre + QLatin1Char('>');
+    return r;
+}
+
 Particion particion(const PlacaLeida& p, const Catalogo& c)
 {
     Particion out;
@@ -218,11 +239,18 @@ Documento reconstruye(const PlacaLeida& p, const Catalogo& c, QString* motivo)
             if (motivo) *motivo = QStringLiteral("la biblioteca no tiene el tipo %1").arg(co.tipo);
             return {};
         }
+        const QStringList no = hijos_no_admitidos(co, c);
+        if (!no.isEmpty()) {
+            if (motivo) *motivo = QStringLiteral("%1 lleva %2, que un %3 no admite")
+                                      .arg(co.id, no.join(QStringLiteral(", ")), co.tipo);
+            return {};
+        }
         Instancia i;
         i.id = co.id;
         i.tipo = co.tipo;
         i.fuente = QStringLiteral("piezas/") + co.tipo;
         i.atributos = co.atributos;
+        i.hijos = co.hijos;
         i.pos = sitio();
         // Una serie abierta: tantos como el mayor que use
         int mayor = 0;

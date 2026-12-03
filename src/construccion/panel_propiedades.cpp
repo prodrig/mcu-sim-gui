@@ -6,6 +6,7 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSpinBox>
@@ -154,6 +155,44 @@ void PanelPropiedades::instancia(const QString& id)
             cambia(QStringLiteral("%1=").arg(n), [n, v = e->text().trimmed()](Instancia& x) {
                 if (v.isEmpty()) x.atributos.remove(n);
                 else x.atributos.insert(n, v);
+            });
+        });
+    }
+    // Los otros elementos que admite dentro (los <retardo> de una Logica):
+    // uno por línea, como en el XML, y «Aplicar»
+    for (const HijoFicha& h : f->hijos) {
+        QStringList lineas;
+        for (const Hijo& x : i.hijos)
+            if (x.nombre == h.nombre) lineas << xml_hijo(x);
+        auto* t = new QPlainTextEdit(lineas.join(QLatin1Char('\n')), cuerpo_);
+        t->setPlaceholderText(QStringLiteral("<%1 .../>, uno por línea").arg(h.nombre));
+        t->setToolTip(h.texto);
+        t->setLineWrapMode(QPlainTextEdit::NoWrap);
+        t->setFixedHeight(t->fontMetrics().lineSpacing() * 5 + 10);
+        form_->addRow(QStringLiteral("<%1>").arg(h.nombre), t);
+        auto* aplica = new QPushButton(QStringLiteral("Aplicar"), cuerpo_);
+        auto* estado = new QLabel(cuerpo_);
+        estado->setWordWrap(true);
+        form_->addRow(aplica, estado);
+        connect(aplica, &QPushButton::clicked, this, [this, cambia, t, estado, n = h.nombre] {
+            QString err;
+            const QVector<Hijo> nuevos = lee_hijos(t->toPlainText(), n, &err);
+            if (!err.isEmpty()) {
+                estado->setText(QStringLiteral("<span style=\"color:#c00\">%1</span>").arg(err.toHtmlEscaped()));
+                emit l_->mensaje(QStringLiteral("<%1>: %2").arg(n, err));
+                return;
+            }
+            estado->clear();
+            // Los de este nombre, en el sitio del primero; los demás, igual
+            cambia(QStringLiteral("<%1>").arg(n), [n, nuevos](Instancia& x) {
+                QVector<Hijo> r;
+                bool puestos = false;
+                for (const Hijo& y : x.hijos) {
+                    if (y.nombre != n) { r.push_back(y); continue; }
+                    if (!puestos) { r += nuevos; puestos = true; }
+                }
+                if (!puestos) r += nuevos;
+                x.hijos = r;
             });
         });
     }

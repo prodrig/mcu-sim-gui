@@ -34,6 +34,7 @@ struct PlacaLeida {
         QString tipo, id;
         QMap<QString, QString> atributos;
         QVector<QPair<QString, QString>> pines;   // nombre -> nodo
+        QVector<Hijo> hijos;                      // lo demás de dentro: <retardo>...
     };
     QVector<Componente> componentes;
     QStringList no_soportado;     // lo que mcu-sim-build todavía no dibuja
@@ -44,6 +45,10 @@ struct PlacaLeida {
 PlacaLeida lee_placa(const QString& texto, QString* error = nullptr);
 
 Particion particion(const PlacaLeida& p, const Catalogo& c);
+
+// Los <hijo> de un <componente> que la ficha de su tipo no admite, como
+// «<retardo>». Si la biblioteca no conoce el tipo, ninguno: se conservan
+QStringList hijos_no_admitidos(const PlacaLeida::Componente& co, const Catalogo& c);
 
 // El documento de una placa; vacío y con `motivo` si no se puede
 Documento reconstruye(const PlacaLeida& p, const Catalogo& c, QString* motivo = nullptr);

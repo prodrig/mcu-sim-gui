@@ -366,6 +366,19 @@ compatibles, y el resto en un apartado «Avanzado». En una placa existente,
 **lo que el editor no entiende se conserva tal cual**: es la consecuencia
 natural de editar como texto.
 
+**Los elementos hijos que la ficha admite** (los `<retardo>` de una
+`Logica`; §4.2) sí se conservan en una placa hecha con `mcu-sim-build`, desde
+la rama `logica`: `lee_placa` guarda cada elemento de dentro de un
+`<componente>` que no es `<pin>` ni `<ref>` (`PlacaLeida::Componente::hijos`),
+con sus atributos en orden; al abrir o reconstruir, la instancia se queda los
+que su ficha declara (`Instancia::hijos`), y los que no, se avisan y se
+pierden al exportar (o, sin `<build>`, la placa no se reconstruye). Se
+exportan tras los `<pin>`, tal cual, y se editan en el panel de
+propiedades: un cuadro por clase de elemento, uno por línea en XML, con
+*Aplicar* (`lee_hijos` dice qué está mal). Una placa con `<retardo>` se
+reabre y se vuelve a exportar con los mismos bytes (`prueba_reabre`). `<ref>`
+sigue sin estar.
+
 ---
 
 ## 4. Lo que exporta `mcu-sim` (rama `build`)
@@ -442,6 +455,18 @@ SVG desde `herramientas/dibuja_piezas.py`, así que no es «de mano». Cada
 `<ancla>` lleva además su `x`, `y` (0,1 mm) en el dibujo. Las paramétricas
 son `Conector`, `Jumper` (`generador="conector"`), `I2cWire` (`bus`) y
 `CameraSensor` (`modulo`, por su serie `d0..d(bits-1)`).
+
+**Los otros elementos de un `<componente>`** (rama `logica`, 03-12-2026).
+Además de `<pin>` y `<ref>`, una pieza puede admitir otros elementos dentro
+de su `<componente>`: hoy, los `<retardo>` de una `Logica` (los retardos que
+provoca cada pin de entrada; `doc/parts.md` §4.27 de `mcu-sim`). La ficha los
+declara con `Ayuda::hijo`, y el `.pieza.xml` los lleva así:
+
+```xml
+<hijo nombre="retardo" cuando="opcional, varios">&lt;retardo pin="1OE 2OE" ...</hijo>
+```
+
+`mcu-sim-build` los lee en `FichaPieza::hijos` (§3.6 dice qué hace con ellos).
 
 **El convenio de ids del SVG de pieza.** La raíz de la pieza es `id="$"`, cada
 patilla es `$.<terminal>` y las variantes son `$.cuerpo@azul`. Al componer la

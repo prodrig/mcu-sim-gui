@@ -6,7 +6,8 @@
 // biblioteca importada de MCU_SIM_SRC, un MCU y un LED colocados, unidos
 // con Ctrl+clic (de verdad, con eventos de ratón) y con las acciones,
 // movidos, girados, deshacer y rehacer, el marco, ocultar, curva y tramos,
-// y exportarla -validada por mcu-sim si hay MCU_SIM- y volverla a abrir.
+// y exportarla -validada por mcu-sim si hay MCU_SIM- y volverla a abrir. Y
+// los <retardo> de una Logica, escritos en el panel de propiedades.
 // =============================================================================
 #include <QApplication>
 #include <QFile>
@@ -15,11 +16,14 @@
 #include <QDir>
 #include <QListWidget>
 #include <QMouseEvent>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QTemporaryDir>
 #include <QUndoStack>
 
 #include "biblioteca.h"
 #include "comun.h"
+#include "exporta_placa.h"
 #include "lienzo.h"
 #include "lienzo_sistema.h"
 #include "sistema.h"
@@ -176,6 +180,52 @@ int main(int argc, char** argv)
     l->elige_instancia("LD1");
     comprueba(l->borra() && v.documento().instancias.size() == 1 && v.documento().conexiones.isEmpty(),
               "borrar LD1 se lleva sus conexiones");
+
+    std::printf("== los <retardo> de una Logica, en las propiedades\n");
+    {
+        v.nuevo();
+        Documento n = v.documento();
+        const Catalogo* cat = l->catalogo();
+        Instancia u1 = cat->nueva(*cat->biblioteca()->busca(Entrada::Pieza, "Logica"));
+        u1.id = "U1";
+        u1.pos = QPointF(30, 30);
+        u1.atributos.insert("ref", "74HC125");
+        n.instancias << u1;
+        l->cambia(n, "U1");
+        l->elige_instancia("U1");
+        QApplication::processEvents();
+        QPlainTextEdit* t = nullptr;
+        for (QPlainTextEdit* x : v.findChildren<QPlainTextEdit*>())
+            if (x->placeholderText().startsWith("<retardo") && x->isVisibleTo(&v)) t = x;
+        QPushButton* ap = nullptr;
+        for (QPushButton* x : v.findChildren<QPushButton*>())
+            if (x->text() == "Aplicar" && x->isVisibleTo(&v)) ap = x;
+        comprueba(t && ap && t->toPlainText().isEmpty() && !t->toolTip().isEmpty(),
+                  "U1 elegida: el cuadro <retardo>, vacío, con la ayuda de la ficha");
+        if (t && ap) {
+            t->setPlainText("<retardo pin=\"1OE\" tpzh=\"18\"/>\n<retardo pin=\"*\" tpd=\"6\"/>");
+            ap->click();
+            const Instancia* i = v.documento().instancia("U1");
+            comprueba(i && i->hijos.size() == 2 && i->hijos[0].atributos.value(1).second == "18",
+                      "Aplicar: dos <retardo> en la instancia");
+            comprueba(xml_placa(v.documento(), *cat, l->redes()).contains("    <retardo pin=\"*\" tpd=\"6\"/>\n"), "y en el XML que se exportaría");
+            v.deshacer()->undo();
+            comprueba(v.documento().instancia("U1")->hijos.isEmpty(), "y se deshace");
+        }
+        l->elige_instancia("U1");
+        QApplication::processEvents();
+        t = nullptr;
+        ap = nullptr;
+        for (QPlainTextEdit* x : v.findChildren<QPlainTextEdit*>())
+            if (x->placeholderText().startsWith("<retardo") && x->isVisibleTo(&v)) t = x;
+        for (QPushButton* x : v.findChildren<QPushButton*>())
+            if (x->text() == "Aplicar" && x->isVisibleTo(&v)) ap = x;
+        if (t && ap) {
+            t->setPlainText("<retardo pin=\"1OE\"");
+            ap->click();
+            comprueba(v.documento().instancia("U1")->hijos.isEmpty(), "un XML roto no se aplica");
+        }
+    }
 
     std::printf("== un sistema nuevo (G12)\n");
     v.nuevo_sistema();

@@ -9,7 +9,9 @@
 // la bandeja, unido como dice el XML; una <instancia> sin <componente> se
 // descarta; las uniones las manda el XML; y una fuente que la biblioteca no
 // tiene se dibuja con la pieza de su tipo o, si tampoco, con el glifo
-// genérico.
+// genérico. Los otros elementos de un <componente> que su ficha admite -los
+// <retardo> de una Logica- viajan tal cual; los que no, se dicen y se
+// pierden.
 // =============================================================================
 #include <QCoreApplication>
 #include <QFile>
@@ -21,6 +23,7 @@
 #include "catalogo.h"
 #include "comun.h"
 #include "exporta_placa.h"
+#include "importa.h"
 #include "redes.h"
 #include "valida.h"
 
@@ -209,6 +212,83 @@ int main(int argc, char** argv)
         comprueba(i && tiene(b.doc, "LD1.anodo", "u0." + pa5), "y unido como antes");
         const Abierta mal = abre_placa(QString(t1).replace("tipo=\"STM32F446RE\"", "tipo=\"STM32F999ZZ\""), c);
         comprueba(!mal.vale(), "un MCU que no está, no se abre: " + mal.error.toStdString());
+    }
+
+    std::printf("== los otros elementos de un <componente>: los <retardo> de una Logica\n");
+    {
+        const FichaPieza* fl = c.pieza("Logica");
+        comprueba(fl && fl->admite_hijo("retardo") && !fl->hijos.front().texto.isEmpty(),
+                  "la ficha de Logica admite <retardo>, con su texto (el <hijo> del .pieza.xml)");
+        comprueba(c.pieza("Led") && !c.pieza("Led")->admite_hijo("retardo"), "la de un Led, no");
+
+        QString e;
+        const QVector<Hijo> hs = lee_hijos("<retardo pin=\"1OE 2OE\" tpzh=\"18\" tphz=\"12\"/>\n"
+                                           "<retardo pin=\"*\" tpd=\"6\" escala_vcc=\"si\"/>", "retardo", &e);
+        comprueba(e.isEmpty() && hs.size() == 2 && hs[0].atributos.size() == 3 &&
+                      hs[0].atributos[1] == qMakePair(QString("tpzh"), QString("18")),
+                  "lee_hijos: dos, con sus atributos en orden");
+        comprueba(xml_hijo(hs[0]) == "<retardo pin=\"1OE 2OE\" tpzh=\"18\" tphz=\"12\"/>",
+                  "y xml_hijo los vuelve a escribir igual");
+        lee_hijos("<pin nombre=\"1\"/>", "retardo", &e);
+        comprueba(e.contains("solo van <retardo>"), "otro elemento: error (" + e.toStdString() + ")");
+        lee_hijos("<retardo pin=\"1\"", "retardo", &e);
+        comprueba(!e.isEmpty(), "XML roto: error");
+        lee_hijos("<retardo pin=\"1\"><x/></retardo>", "retardo", &e);
+        comprueba(e.contains("dentro"), "con algo dentro: error");
+
+        Documento dl;
+        dl.nombre = QStringLiteral("con-125");
+        Instancia ul = pieza(c, Entrada::Mcu, "STM32F446RE", "u0", {30, 30});
+        Instancia lg = pieza(c, Entrada::Pieza, "Logica", "U1", {80, 30});
+        lg.atributos.insert("ref", "74HC125");
+        lg.n_serie = 14;
+        lg.hijos = hs;
+        dl.instancias << ul << lg;
+        dl.conexiones << con("U1.14", "u0." + c.posicion_mcu(ul, "VDD"))
+                      << con("U1.7", "u0." + c.posicion_mcu(ul, "VSS"));
+        const QString tl = texto(dl, c);
+        comprueba(tl.contains("    <retardo pin=\"1OE 2OE\" tpzh=\"18\" tphz=\"12\"/>\n"
+                              "    <retardo pin=\"*\" tpd=\"6\" escala_vcc=\"si\"/>\n  </componente>"),
+                  "exportada: los <retardo> tras los <pin>, tal cual");
+        const Abierta al = abre_placa(tl, c);
+        comprueba(al.vale() && al.avisos.isEmpty() && al.doc.instancia("U1") &&
+                      al.doc.instancia("U1")->hijos == hs,
+                  "reabierta: sin avisos, con sus <retardo> (" + al.avisos.join("; ").toStdString() + ")");
+        comprueba(texto(al.doc, c) == tl, "y exportada otra vez, los mismos bytes");
+        if (!sim.isEmpty()) {
+            const QString r = tmp.path() + "/con_125.xml";
+            QFile f(r);
+            f.open(QIODevice::WriteOnly);
+            f.write(tl.toUtf8());
+            f.close();
+            const Validacion v = valida_fichero(sim, r);
+            if (!comprueba(v.valida, "mcu-sim la valida, con sus <retardo>")) std::printf("%s\n", qPrintable(v.texto()));
+        }
+
+        // Sin <build>: se reconstruye con ellos
+        QString sb = tl.left(int(tl.indexOf("\n  <!-- Lo que sigue"))) + "\n</placa>\n";
+        QString mot;
+        const Documento rd = reconstruye(lee_placa(sb), c, &mot);
+        comprueba(mot.isEmpty() && rd.instancia("U1") && rd.instancia("U1")->hijos == hs,
+                  "sin <build>, reconstruida con sus <retardo> (" + mot.toStdString() + ")");
+
+        // Un <retardo> en un Led: se dice, y se pierde
+        QString led = t1;
+        comprueba(cambia(led, "<componente tipo=\"Led\" id=\"LD1\">",
+                         "<componente tipo=\"Led\" id=\"LD1\">\n    <retardo pin=\"*\" tpd=\"3\"/>"),
+                  "(un <retardo> en LD1, a mano)");
+        const Abierta ab = abre_placa(led, c);
+        comprueba(ab.vale() && !ab.avisos.filter("LD1: lleva <retardo>, que un Led no admite").isEmpty() &&
+                      ab.doc.instancia("LD1") && ab.doc.instancia("LD1")->hijos.isEmpty() &&
+                      !texto(ab.doc, c).contains("<retardo"),
+                  "un <retardo> en un Led: se dice al abrir, y no se exporta");
+        QString sbl = led.left(int(led.indexOf("\n  <!-- Lo que sigue"))) + "\n</placa>\n";
+        reconstruye(lee_placa(sbl), c, &mot);
+        comprueba(mot.contains("no admite"), "y sin <build> no se reconstruye: " + mot.toStdString());
+        comprueba(lee_placa(QStringLiteral("<placa><componente tipo=\"Logica\" id=\"U\"><ref nombre=\"a\" "
+                                           "componente=\"b\"/></componente></placa>")).no_soportado ==
+                      QStringList{"<ref>"},
+                  "<ref> sigue sin estar: no es un <hijo>");
     }
     return prueba::resultado();
 }

@@ -110,6 +110,12 @@ FichaPieza lee_pieza(const QString& ruta, QString* error)
                 } else {
                     f.series.push_back({a(x, "prefijo"), desde});
                 }
+            } else if (n == QLatin1String("hijo")) {
+                HijoFicha h;
+                h.nombre = a(x, "nombre");
+                h.cuando = a(x, "cuando");
+                h.texto = x.readElementText().simplified();
+                f.hijos.push_back(h);
             } else if (n == QLatin1String("atributo")) {
                 // «columnas, filas, numeracion, nombres, acodado»: uno por nombre
                 const QString om = a(x, "omision");

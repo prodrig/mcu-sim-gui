@@ -42,13 +42,26 @@ struct Atributo {
     QString texto;
 };
 
+// Un elemento que la pieza admite dentro de su <componente>, además de <pin>
+// (el <retardo> de una Logica): el <hijo> del .pieza.xml
+struct HijoFicha {
+    QString nombre;
+    QString cuando;          // "opcional, varios"
+    QString texto;
+};
+
 struct FichaPieza {
     QString tipo;
     QString resumen;
     QVector<Terminal> terminales;     // los fijos, en orden
     QVector<Serie>    series;         // las abiertas
     QVector<Atributo> atributos;      // uno por nombre (los compuestos, partidos)
+    QVector<HijoFicha> hijos;         // los otros elementos que admite dentro
     bool sin_terminales = false;
+    bool admite_hijo(const QString& n) const {
+        for (const HijoFicha& h : hijos) if (h.nombre == n) return true;
+        return false;
+    }
     bool valida() const { return !tipo.isEmpty(); }
     const Atributo* atributo(const QString& n) const;
 };

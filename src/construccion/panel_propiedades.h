@@ -4,7 +4,8 @@
 //
 //   - una instancia: su id, su giro y su escala; en un MCU, el dibujo simple
 //     o el detallado; en una pieza con una serie abierta, cuántos; y sus
-//     atributos, cada uno con su valor por omisión de gris;
+//     atributos, cada uno con su valor por omisión de gris; y los otros
+//     elementos que admite dentro (los <retardo> de una Logica), como XML;
 //   - una conexión: su trazado, si se ve, y si su red es un bus;
 //   - nada: el nombre de la placa y su marco.
 // Cada cambio va al lienzo como un documento nuevo (Lienzo::cambia).

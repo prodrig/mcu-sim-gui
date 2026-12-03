@@ -15,6 +15,9 @@
 //   * cada CONEXIÓN entre dos terminales, `ID.terminal` -en un MCU, el
 //     terminal es la POSICIÓN de la patilla: u0.21-, su trazado (curva o
 //     tramos, con el eje del primer tramo y los codos en mm) y si se ve;
+//   * los OTROS ELEMENTOS de un <componente> que no son <pin> -los <retardo>
+//     de una Logica-, tal cual, con sus atributos en orden: los que la ficha
+//     de su tipo declara con <hijo>;
 //   * el MARCO de la placa (mm), o nulo para el que abarca todo;
 //   * las redes que son BUS (varias piezas que conducen en el mismo nodo): por
 //     uno cualquiera de sus terminales.
@@ -27,6 +30,20 @@
 #include <QVector>
 
 namespace mcusim::build {
+
+// Un elemento dentro de un <componente> que no es <pin>: <retardo pin="1OE"
+// tpzh="18"/>. Sin hijos ni texto
+struct Hijo {
+    QString nombre;
+    QVector<QPair<QString, QString>> atributos;     // en el orden del XML
+    bool operator==(const Hijo& o) const { return nombre == o.nombre && atributos == o.atributos; }
+};
+// Una línea de XML, `<retardo pin="1OE" tpzh="18"/>`
+QString xml_hijo(const Hijo& h);
+// Los elementos de un texto con varios, uno tras otro (lo que se escribe en
+// el panel de propiedades). Vacío y `error` si no se entiende, si alguno no
+// se llama `nombre` (vacío: cualquiera) o si lleva algo dentro
+QVector<Hijo> lee_hijos(const QString& texto, const QString& nombre, QString* error = nullptr);
 
 struct Instancia {
     enum Clase { Pieza, Mcu };
@@ -44,6 +61,7 @@ struct Instancia {
     // Sus terminales, si la biblioteca no conoce el tipo (G11: la fuente ya no
     // está): los de sus <pin>, y se dibuja con el glifo genérico
     QStringList sueltos;
+    QVector<Hijo> hijos;             // sus <retardo>...: los otros elementos dentro
     bool operator==(const Instancia& o) const;
 };
 

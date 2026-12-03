@@ -101,6 +101,8 @@ QString xml_placa(const Documento& d, const Catalogo& c, const Redes& r)
             if (r.nodo_de.contains(ref))
                 pines << QStringLiteral("    <pin nombre=\"%1\" nodo=\"%2\"/>\n").arg(esc(t), esc(r.nodo_de.value(ref)));
         }
+        // Lo demás de dentro, tras los <pin>: los <retardo>..., tal cual
+        for (const Hijo& h : i.hijos) pines << QStringLiteral("    ") + xml_hijo(h) + QLatin1Char('\n');
         if (pines.isEmpty()) {
             o += QStringLiteral("/>\n");
         } else {

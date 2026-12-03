@@ -457,7 +457,10 @@ Se acuerda de lo importado: al abrir solo relee lo que ha cambiado, y
 * **Mover, girar y borrar**: con el ratón o las flechas (con Mayúsculas,
   1 mm); **R** gira 90° y **Supr** borra. La escala y los atributos —la
   tensión del LED, el valor de la resistencia...— se cambian a la derecha, en
-  *Propiedades*, con el valor de siempre en gris.
+  *Propiedades*, con el valor de siempre en gris. Los **retardos por pin** de
+  un chip lógico (`Logica`) se escriben allí también, en el cuadro
+  *<retardo>*, uno por línea como en el XML —`<retardo pin="1OE" tpzh="18"/>`—,
+  y se aplican con *Aplicar*; si una línea no se entiende, lo dice debajo.
 * **Unir**: **Ctrl+clic** en las patillas para elegirlas, que se numeran;
   **Ctrl+U** las une con una curva y **Ctrl+T** con tramos rectos. Con más de
   dos, las une en estrella desde la primera. En una línea de tramos elegida,
@@ -482,7 +485,9 @@ no manda nunca a la ventana. Si se ha retocado el XML a mano, al abrirla:
 * un componente añadido a mano aparece a la izquierda, en la **bandeja**, ya
   unido como dice su XML;
 * las uniones las manda el XML: lo que el XML une y el dibujo no se añade, y
-  al revés se quita.
+  al revés se quita;
+* los `<retardo>` de un chip lógico se conservan; un elemento que la pieza no
+  admite dentro de su `<componente>` se avisa y se pierde al exportar.
 
 Las placas que ya traía `mcu-sim` no se editan como placa: su dibujo y sus
 comentarios se perderían. Al abrir una, `mcu-sim-build` ofrece abrirla **como
