@@ -433,6 +433,7 @@ Sistema lee_sistema(const QString& texto, const QString& carpeta, QString* error
             }
             a.espejo = h.atr(QStringLiteral("espejo")) == QLatin1String("si");
             a.primer_pin = h.atr(QStringLiteral("primer_pin"));
+            a.giro = h.atr(QStringLiteral("giro")) == QLatin1String("180");
             s.acoples.push_back(a);
         } else if (h.tag == QLatin1String("hilo")) {
             s.hilos.push_back({h.atr(QStringLiteral("a")), h.atr(QStringLiteral("b"))});
@@ -518,6 +519,7 @@ QString texto_sistema(const Sistema& s, const QString& carpeta_destino, bool abs
             : QStringLiteral("<acopla a=\"%1\" b=\"%2\"/>").arg(a.conectores.value(0).toHtmlEscaped(),
                                                                 a.conectores.value(1).toHtmlEscaped());
         et = pon_atributo(et, QStringLiteral("espejo"), opt(a.espejo, QStringLiteral("si")));
+        et = pon_atributo(et, QStringLiteral("giro"), opt(a.giro, QStringLiteral("180")));
         return pon_atributo(et, QStringLiteral("primer_pin"), opt(!a.primer_pin.isEmpty(), a.primer_pin));
     };
     auto etiqueta_mcu = [&](QString et, const McuSis& m, const McuSis* viejo) {
@@ -590,9 +592,11 @@ QString texto_sistema(const Sistema& s, const QString& carpeta_destino, bool abs
                 : QStringList{h.atr(QStringLiteral("a")), h.atr(QStringLiteral("b"))};
             const AcopleSis* a = acople_de(cs);
             if (!a) borra(h);
-            else reemplaza_etiqueta(h, pon_atributo(pon_atributo(base.mid(h.ini, h.fin_tag - h.ini),
-                                                                 QStringLiteral("espejo"),
-                                                                 opt(a->espejo, QStringLiteral("si"))),
+            else reemplaza_etiqueta(h, pon_atributo(pon_atributo(pon_atributo(base.mid(h.ini, h.fin_tag - h.ini),
+                                                                              QStringLiteral("espejo"),
+                                                                              opt(a->espejo, QStringLiteral("si"))),
+                                                                 QStringLiteral("giro"),
+                                                                 opt(a->giro, QStringLiteral("180"))),
                                                     QStringLiteral("primer_pin"),
                                                     opt(!a->primer_pin.isEmpty(), a->primer_pin)));
         } else if (h.tag == QLatin1String("mcu")) {
@@ -852,6 +856,19 @@ int GeomCon::espejo(int k) const
     return pin(f, c);
 }
 
+int GeomCon::gira(int k) const
+{
+    int f = 0, c = 0;
+    fila_col(k, f, c);
+    return pin(filas - 1 - f, columnas - 1 - c);
+}
+
+int GeomCon::transforma(int k, bool esp, bool giro) const
+{
+    if (esp) k = espejo(k);
+    return giro ? gira(k) : k;
+}
+
 int GeomCon::busca(const QString& s) const
 {
     for (int k = 1; k <= n(); ++k)
@@ -882,20 +899,20 @@ bool traspone(const GeomCon& g, const GeomCon& p, bool& tr)
     }
     return false;
 }
-void pos(const GeomCon& p, bool espejo, bool tr, int k, int& f, int& c)
+void pos(const GeomCon& p, bool espejo, bool giro, bool tr, int k, int& f, int& c)
 {
-    p.fila_col(espejo ? p.espejo(k) : k, f, c);
+    p.fila_col(p.transforma(k, espejo, giro), f, c);
     if (tr) std::swap(f, c);
 }
-bool prueba(const GeomCon& g, const GeomCon& p, bool espejo, bool tr, int q, QVector<int>& m)
+bool prueba(const GeomCon& g, const GeomCon& p, bool espejo, bool giro, bool tr, int q, QVector<int>& m)
 {
     int f0, c0, f1, c1;
     g.fila_col(q, f0, c0);
-    pos(p, espejo, tr, 1, f1, c1);
+    pos(p, espejo, giro, tr, 1, f1, c1);
     m.fill(0, p.n());
     for (int k = 1; k <= p.n(); ++k) {
         int f, c;
-        pos(p, espejo, tr, k, f, c);
+        pos(p, espejo, giro, tr, k, f, c);
         const int ff = f + f0 - f1, cc = c + c0 - c1;
         if (ff < 0 || cc < 0 || ff >= g.filas || cc >= g.columnas) return false;
         m[k - 1] = g.pin(ff, cc);
@@ -904,7 +921,8 @@ bool prueba(const GeomCon& g, const GeomCon& p, bool espejo, bool tr, int q, QVe
 }
 } // namespace
 
-QString coloca_acople(const GeomCon& g, const GeomCon& p, bool espejo, const QString& primer, QVector<int>& m)
+QString coloca_acople(const GeomCon& g, const GeomCon& p, bool espejo, const QString& primer, QVector<int>& m,
+                      bool giro)
 {
     bool tr = false;
     if (!traspone(g, p, tr))
@@ -913,30 +931,86 @@ QString coloca_acople(const GeomCon& g, const GeomCon& p, bool espejo, const QSt
     if (primer.isEmpty()) {
         QStringList caben;
         for (int q = 1; q <= g.n(); ++q)
-            if (prueba(g, p, espejo, tr, q, m)) caben << g.nombres.value(q - 1, QString::number(q));
+            if (prueba(g, p, espejo, giro, tr, q, m)) caben << g.nombres.value(q - 1, QString::number(q));
         return caben.isEmpty() ? QStringLiteral("no cabe en ningún sitio")
                                : QStringLiteral("hace falta primer_pin: cabe con %1").arg(caben.join(QStringLiteral(", ")));
     }
     const int q = g.busca(primer);
     if (!q) return QStringLiteral("primer_pin=\"%1\": el grande no tiene ese pin").arg(primer);
-    if (!prueba(g, p, espejo, tr, q, m)) return QStringLiteral("con primer_pin=\"%1\" se sale").arg(primer);
+    if (!prueba(g, p, espejo, giro, tr, q, m)) return QStringLiteral("con primer_pin=\"%1\" se sale").arg(primer);
     return QString();
 }
 
-int primer_pin_de(const GeomCon& g, const GeomCon& p, bool espejo, int kg, int kp)
+int primer_pin_de(const GeomCon& g, const GeomCon& p, bool espejo, int kg, int kp, bool giro)
 {
     bool tr = false;
     if (!traspone(g, p, tr) || kg < 1 || kg > g.n() || kp < 1 || kp > p.n()) return 0;
     // El que va sobre el kg: el 1 queda desplazado lo mismo que en el pequeño
     int fg, cg, fk, ck, f1, c1;
     g.fila_col(kg, fg, cg);
-    pos(p, espejo, tr, kp, fk, ck);
-    pos(p, espejo, tr, 1, f1, c1);
+    pos(p, espejo, giro, tr, kp, fk, ck);
+    pos(p, espejo, giro, tr, 1, f1, c1);
     const int ff = fg - fk + f1, cc = cg - ck + c1;
     if (ff < 0 || cc < 0 || ff >= g.filas || cc >= g.columnas) return 0;
     const int q = g.pin(ff, cc);
     QVector<int> m;
-    return prueba(g, p, espejo, tr, q, m) ? q : 0;
+    return prueba(g, p, espejo, giro, tr, q, m) ? q : 0;
+}
+
+QPair<QString, QString> placas_del_acople(const AcopleSis& a)
+{
+    if (a.conectores.size() != 2) return {};
+    QString p = a.conectores[0].section(QLatin1Char('/'), 0, 0), q = a.conectores[1].section(QLatin1Char('/'), 0, 0);
+    if (p == q) return {};
+    if (q < p) std::swap(p, q);
+    return {p, q};
+}
+
+namespace {
+// Los pares de placas de un acople: el suyo, o todos los de una pila
+QVector<QPair<QString, QString>> pares_de(const AcopleSis& a)
+{
+    QVector<QPair<QString, QString>> r;
+    for (int i = 0; i < a.conectores.size(); ++i)
+        for (int j = i + 1; j < a.conectores.size(); ++j) {
+            QString p = a.conectores[i].section(QLatin1Char('/'), 0, 0);
+            QString q = a.conectores[j].section(QLatin1Char('/'), 0, 0);
+            if (p == q) continue;
+            if (q < p) std::swap(p, q);
+            r.push_back({p, q});
+        }
+    return r;
+}
+} // namespace
+
+int giro_entre(const Sistema& s, const QString& p0, const QString& q0, int salvo)
+{
+    QString p = p0, q = q0;
+    if (q < p) std::swap(p, q);
+    for (int k = 0; k < s.acoples.size(); ++k) {
+        if (k == salvo) continue;
+        if (pares_de(s.acoples[k]).contains(qMakePair(p, q))) return s.acoples[k].giro ? 180 : 0;
+    }
+    return -1;
+}
+
+QString giro_incoherente(const Sistema& s)
+{
+    QMap<QPair<QString, QString>, int> visto;   // par -> el acople que lo dijo
+    for (int k = 0; k < s.acoples.size(); ++k)
+        for (const auto& pq : pares_de(s.acoples[k])) {
+            const auto it = visto.constFind(pq);
+            if (it == visto.constEnd()) { visto.insert(pq, k); continue; }
+            const AcopleSis& o = s.acoples[*it];
+            if (o.giro != s.acoples[k].giro)
+                return QStringLiteral("entre %1 y %2, %3 va %4 y %5 %6: todos los conectores entre dos placas, "
+                                      "con el mismo giro")
+                    .arg(pq.first, pq.second, s.acoples[k].conectores.join(QStringLiteral("-")),
+                         s.acoples[k].giro ? QStringLiteral("girado 180°") : QStringLiteral("sin girar"),
+                         o.conectores.join(QStringLiteral("-")),
+                         o.giro ? QStringLiteral("girado 180°") : QStringLiteral("sin girar"));
+        }
+    return QString();
 }
 
 } // namespace mcusim::build

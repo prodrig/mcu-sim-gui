@@ -150,6 +150,10 @@ struct AcopleGui {
     QStringList conectores;   // "N/CN5", "S/J5"
     QStringList placas;       // "N", "S"
     bool        espejo = false;
+    // giro="180": una de las dos placas se ve desde abajo y la unión entre
+    // pines va girada 180 grados (mcu-sim mira que todos los acoples entre
+    // las mismas dos placas tengan el mismo giro)
+    bool        giro = false;
     // De dos conectores de distinto tamaño (mcu-sim, su
     // doc/analisis_acople_compatible.md): el pin del grande donde cae el 1
     // del pequeño, el grande y sus pines que tocan algo. La línea del acople

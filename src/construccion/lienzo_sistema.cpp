@@ -289,7 +289,7 @@ QString LienzoSistema::ocupados(const AcopleSis& a, QString& grande, QStringList
     const int ig = g1->n() > g0->n() ? 1 : 0;
     const GeomCon& g = ig ? *g1 : *g0, & p = ig ? *g0 : *g1;
     QVector<int> m;
-    const QString e = coloca_acople(g, p, a.espejo, a.primer_pin, m);
+    const QString e = coloca_acople(g, p, a.espejo, a.primer_pin, m, a.giro);
     if (!e.isEmpty()) return e;
     grande = a.conectores[ig];
     std::sort(m.begin(), m.end());
@@ -559,6 +559,20 @@ bool LienzoSistema::acopla(bool espejo)
     a.conectores = cs;
     a.espejo = espejo && cs.size() == 2;
     a.pila = cs.size() > 2;
+    // EL GIRO: el de los otros acoples entre las mismas dos placas (todos
+    // iguales); una pila no gira, así que no entra entre dos que ya lo están
+    if (cs.size() == 2) {
+        const auto pq = placas_del_acople(a);
+        a.giro = !pq.first.isEmpty() && giro_entre(s_, pq.first, pq.second) == 180;
+    } else {
+        for (int i = 0; i < cs.size(); ++i)
+            for (int j = i + 1; j < cs.size(); ++j)
+                if (giro_entre(s_, placa_de(cs[i]), placa_de(cs[j])) == 180) {
+                    emit mensaje(QStringLiteral("%1 y %2 ya van girados 180°: una pila no gira")
+                                     .arg(placa_de(cs[i]), placa_de(cs[j])));
+                    return false;
+                }
+    }
     // Dos de distinto tamaño: los pines elegidos dicen dónde va el pequeño
     // en el grande -su pin sobre el del grande-, y de ahí primer_pin
     if (cs.size() == 2) {
@@ -572,11 +586,11 @@ bool LienzoSistema::acopla(bool espejo)
                     if (r.startsWith(con + QLatin1Char('.'))) return f.busca(r.mid(con.size() + 1));
                 return 0;
             };
-            const int q = primer_pin_de(g, p, a.espejo, elegido(cs[ig], g), elegido(cs[1 - ig], p));
+            const int q = primer_pin_de(g, p, a.espejo, elegido(cs[ig], g), elegido(cs[1 - ig], p), a.giro);
             if (!q) {
                 QVector<int> m;
                 emit mensaje(QStringLiteral("%1 no cabe en %2 con esos pines: %3")
-                                 .arg(cs[1 - ig], cs[ig], coloca_acople(g, p, a.espejo, QString(), m)));
+                                 .arg(cs[1 - ig], cs[ig], coloca_acople(g, p, a.espejo, QString(), m, a.giro)));
                 return false;
             }
             a.primer_pin = g.nombres.value(q - 1, QString::number(q));

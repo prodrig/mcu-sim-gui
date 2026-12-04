@@ -531,7 +531,11 @@ nodo (`banco`).
   dónde (el 14 del chip sobre el 17 del zócalo lo pone con su 1 en el 4), y
   eso es el **primer pin**, que se ve y se cambia en las propiedades del
   acople, con los pines del grande que toca. Si con esos pines se sale, no
-  se acopla y lo dice;
+  se acopla y lo dice. Si una de las dos placas se ve **desde abajo**, se
+  marca *Girado 180°* en las propiedades del acople: la unión entre pines va
+  girada (el 1 sobre el último). El giro es de las dos placas, así que la
+  casilla cambia todos los acoples entre ellas, y uno nuevo toma el de los
+  que ya hay;
 * en las propiedades de una placa, su giro, su escala y el **firmware de cada
   MCU** (`<mcu ref>`).
 

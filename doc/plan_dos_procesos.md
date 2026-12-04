@@ -3234,3 +3234,27 @@ línea desde los pines 3 a 6 y el dibujo generado en U), `prueba_ventana`
 (G7b: el panel), `prueba_build` (el zócalo y el 74HC00: uno que se sale, el
 `primer_pin` calculado, los pines que toca, deshacer, y la lectura y
 escritura en su sitio).
+
+## 55. Una placa vista desde abajo: `giro="180"`
+
+*04-12-2026.* `mcu-sim` admite `<acopla giro="180">`: una de las dos placas
+se ve desde abajo y la unión entre pines va girada 180 grados (su
+`doc/analisis_placas_conectadas.md` §17); todos los acoples entre las mismas
+dos placas, con el mismo giro, y lo comprueba al validar.
+
+* **La ventana**: `AcopleGui::giro`, de `T_PLACA`; el panel dice «enchufado
+  a ⇄ S/J5, girado 180°», y la ayuda de la línea del acople, lo mismo. El
+  dibujo de la placa no cambia: lo que gira es la unión.
+* **`mcu-sim-build`** (`doc/analisis_build.md`, B16): `AcopleSis::giro`,
+  leído y escrito en su sitio; `GeomCon::gira`, y la cuenta de `primer_pin`
+  con el pequeño girado; `giro_entre` y `giro_incoherente`. Un acople nuevo
+  (Ctrl+K) toma el giro de los que ya hay entre las mismas placas, y una
+  pila no entra entre dos que van giradas; la casilla «Girado 180°» de las
+  propiedades del acople cambia **todos** los acoples entre esas dos placas
+  y no deja si hay una pila entre ellas; y un fichero escrito a mano que no
+  casa lo avisa en las propiedades del acople.
+
+**Cómo se comprueba**: `prueba_ventana` (G7b: el panel, girado) y
+`prueba_build` (la lectura y escritura, las placas del acople, el giro entre
+ellas, la cuenta de un DIP14 girado en el zócalo de 20 y lo incoherente,
+también con una pila).

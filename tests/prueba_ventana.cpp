@@ -29,7 +29,7 @@
 //       piezas dentro, con su nombre local; un conector pliega sus patillas y
 //       dice con qué está enchufado; el resumen dice las placas.
 //   G7b un acople de DISTINTO tamaño (plan §54): el conector dice con quién y
-//       desde qué pin del grande
+//       desde qué pin del grande; y uno girado 180 (una placa desde abajo)
 //   G8  una PILA (PC/104): un conector en un acople de tres dice los otros
 //       dos, y el recuadro de cada placa dice a cuáles está unida.
 // =============================================================================
@@ -685,6 +685,21 @@ int main(int argc, char** argv)
                       ac2->text() == "N/CN5, desde el pin 3 de N/CN5",
                   "cada conector dice con quien, y desde que pin del grande: \"" +
                       (ac ? ac->text() : QString()).toStdString() + "\"");
+        delete panel;
+    }
+    {
+        QVector<PiezaGui> cs;
+        PlacaGui ps;
+        QString e;
+        lee_catalogo(CATALOGO_SISTEMA_XML, cs, e);
+        QByteArray sx(SISTEMA_XML);
+        sx.replace("<acopla a=\"N/CN5\" b=\"S/J5\"/>", "<acopla a=\"N/CN5\" b=\"S/J5\" giro=\"180\"/>");
+        junta_placa(sx.constData(), cs, ps, e);
+        auto* panel = construye_panel(ps);
+        auto* ac = panel->findChild<QLabel*>("acople:1");
+        comprueba(ps.acoples.size() == 1 && ps.acoples[0].giro && ac &&
+                      ac->text() == QString::fromUtf8("S/J5, girado 180°"),
+                  "girado 180 (una placa desde abajo): \"" + (ac ? ac->text() : QString()).toStdString() + "\"");
         delete panel;
     }
 

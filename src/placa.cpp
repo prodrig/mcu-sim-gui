@@ -277,6 +277,7 @@ bool junta_placa(const QByteArray& xml, const QVector<PiezaGui>& catalogo,
             else
                 for (const QString& c : ac.conectores) ac.placas << placa_de(c);
             ac.espejo = a.value(QLatin1String("espejo")) == QLatin1String("si");
+            ac.giro = a.value(QLatin1String("giro")) == QLatin1String("180");
             ac.primer_pin = texto(a, "primer_pin");
             ac.grande = texto(a, "grande");
             ac.ocupados = lista(texto(a, "ocupados"));

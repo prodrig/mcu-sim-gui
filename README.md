@@ -51,8 +51,9 @@ La **contraparte de visualización gráfica de
 >   *mcu-sim*.
 > * **Placas sin MCU**, con la sobrecorriente como alarma (plan §18), y
 >   **varias placas enchufadas** —un `<sistema>`—, también en pila
->   (plan §19 y §20), y conectores de distinto tamaño —un chip en un zócalo
->   mayor, con `primer_pin`— (plan §54).
+>   (plan §19 y §20), conectores de distinto tamaño —un chip en un zócalo
+>   mayor, con `primer_pin`— (plan §54) y placas vistas desde abajo, con el
+>   acople girado 180° (plan §55).
 > * **La ilustración** (plan §21 a §46): cada placa con su dibujo, y sobre él
 >   lo que pasa. Se ven:
 >   * los LED que brillan y los botones que se hunden;

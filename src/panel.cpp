@@ -300,6 +300,7 @@ QGroupBox* recuadro_de(Panel* panel, const PiezaGui& p, const PlacaGui& placa,
         QString texto = otros.join(QStringLiteral(", "));
         if (a.espejo) texto += QObject::tr(" (en espejo)");
         else if (a.conectores.size() > 2) texto += QObject::tr(" (en pila)");
+        if (a.giro) texto += QObject::tr(", girado 180°");
         if (!a.primer_pin.isEmpty())
             texto += QObject::tr(", desde el pin %1 de %2").arg(a.primer_pin, a.grande);
         auto* l = new QLabel(texto, g);

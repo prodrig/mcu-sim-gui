@@ -19,6 +19,7 @@
 #pragma once
 
 #include <QMap>
+#include <QPair>
 #include <QPointF>
 #include <QRectF>
 #include <QSet>
@@ -59,11 +60,15 @@ struct AcopleSis {
     // Dos de distinto tamaño (doc/analisis_acople_compatible.md de mcu-sim):
     // el pin del grande donde cae el 1 del pequeño. Vacío: el de siempre
     QString primer_pin;
+    // giro="180": una de las dos placas se ve desde abajo (bottom-view) y la
+    // unión entre pines va girada 180 grados. Todos los acoples entre las
+    // mismas dos placas, con el mismo giro (giro_incoherente)
+    bool giro = false;
     QString linea() const { return QStringLiteral("acople ") + conectores.join(QLatin1Char(' ')); }
     bool operator==(const AcopleSis& o) const
     {
         return conectores == o.conectores && espejo == o.espejo && pila == o.pila &&
-               primer_pin == o.primer_pin;
+               primer_pin == o.primer_pin && giro == o.giro;
     }
 };
 
@@ -79,15 +84,26 @@ struct GeomCon {
     void fila_col(int k, int& f, int& c) const;
     int pin(int f, int c) const;
     int espejo(int k) const;
+    int gira(int k) const;                // girado 180 grados
+    int transforma(int k, bool espejo, bool giro) const;
     int busca(const QString& s) const;   // por número o nombre; 0 si no
 };
 GeomCon geom_conector(const QMap<QString, QString>& atributos);
 // Dónde cae cada pin del pequeño `p` en el grande `g` (m[k - 1], de 1 a N),
 // con su 1 en `primer`; o el problema, como lo diría mcu-sim
-QString coloca_acople(const GeomCon& g, const GeomCon& p, bool espejo, const QString& primer, QVector<int>& m);
+QString coloca_acople(const GeomCon& g, const GeomCon& p, bool espejo, const QString& primer, QVector<int>& m,
+                      bool giro = false);
 // El pin del grande donde cae el 1 del pequeño si su pin `kp` va sobre el
 // `kg` del grande (lo que se elige con Ctrl+clic); 0 si así se sale
-int primer_pin_de(const GeomCon& g, const GeomCon& p, bool espejo, int kg, int kp);
+int primer_pin_de(const GeomCon& g, const GeomCon& p, bool espejo, int kg, int kp, bool giro = false);
+struct Sistema;
+// EL GIRO: las dos placas que une un acople ("A", "B", en orden), si son
+// distintas; y el giro que llevan ya los OTROS acoples entre esas dos
+// (-1 si ninguno, 0 o 180). Una pila cuenta como sin girar
+QPair<QString, QString> placas_del_acople(const AcopleSis& a);
+int giro_entre(const Sistema& s, const QString& p, const QString& q, int salvo = -1);
+// El primer par de placas con acoples de distinto giro, dicho; o vacío
+QString giro_incoherente(const Sistema& s);
 
 struct McuSis {
     QString ref;                 // "N/u0"

@@ -450,5 +450,54 @@ int main(int argc, char** argv)
         comprueba(texto_sistema(z, src + "/placas").contains("<acopla a=\"Z/ZIF\" b=\"U/J1\"/>"),
                   "y sin el, el atributo se va");
     }
+
+    std::printf("== giro=\"180\": una placa vista desde abajo\n");
+    {
+        const QString t = "<sistema nombre=\"g\">\n"
+                          "  <placa id=\"Z\" fichero=\"zocalo_dip20.xml\"/>\n"
+                          "  <placa id=\"U\" fichero=\"logica/74hc00.xml\"/>\n"
+                          "  <acopla a=\"Z/ZIF\" b=\"U/J1\" primer_pin=\"20\" giro=\"180\"/>\n"
+                          "</sistema>\n";
+        QString err;
+        Sistema z = lee_sistema(t, src + "/placas", &err);
+        comprueba(err.isEmpty() && z.acoples.size() == 1 && z.acoples[0].giro &&
+                      texto_sistema(z, src + "/placas") == t,
+                  "leido, con giro=\"180\", y escrito sin cambios");
+        z.acoples[0].giro = false;
+        comprueba(texto_sistema(z, src + "/placas").contains("<acopla a=\"Z/ZIF\" b=\"U/J1\" primer_pin=\"20\"/>"),
+                  "sin girar, el atributo se va");
+        comprueba(placas_del_acople(z.acoples[0]) == qMakePair(QString("U"), QString("Z")) &&
+                      giro_entre(z, "Z", "U") == 0 && giro_entre(z, "Z", "X") == -1,
+                  "las placas del acople (en orden) y el giro entre ellas");
+        // La cuenta, girada: un DIP14 girado en el zocalo de 20, con su 1 en el
+        // 14 (girado, su 1 queda arriba a la derecha)
+        GeomCon g, p;
+        g.filas = 2; g.columnas = 10; g.numeracion = "dip";
+        p.filas = 2; p.columnas = 7; p.numeracion = "dip";
+        for (int k = 1; k <= 20; ++k) g.nombres << QString::number(k);
+        for (int k = 1; k <= 14; ++k) p.nombres << QString::number(k);
+        QVector<int> m;
+        comprueba(g.gira(1) == 11 && p.gira(1) == 8 &&
+                      coloca_acople(g, p, false, "14", m, true).isEmpty() && m.value(0) == 14 && m.value(7) == 1 &&
+                      m.value(13) == 7,
+                  "girado: el 1 del DIP14 en el 14 del zocalo, su 8 en el 1 y su 14 en el 7");
+        comprueba(!coloca_acople(g, p, false, "1", m, true).isEmpty(), "y girado con el 1 en el 1, se sale");
+        // Dos acoples entre las mismas placas, con distinto giro: se dice
+        Sistema d;
+        AcopleSis a1, a2, a3;
+        a1.conectores = QStringList{"A/J1", "B/J1"};
+        a1.giro = true;
+        a2.conectores = QStringList{"B/J2", "A/J2"};
+        a3.conectores = QStringList{"A/J3", "C/J1"};
+        d.acoples = {a1, a2, a3};
+        comprueba(giro_incoherente(d).contains("entre A y B"), "uno girado y otro no entre A y B: incoherente");
+        d.acoples[1].giro = true;
+        comprueba(giro_incoherente(d).isEmpty(), "los dos girados (y A-C sin girar): bien");
+        AcopleSis pila;
+        pila.conectores = QStringList{"A/J4", "B/J4", "D/J1"};
+        pila.pila = true;
+        d.acoples.push_back(pila);
+        comprueba(!giro_incoherente(d).isEmpty(), "una pila (sin girar) entre A y B, que van girados: incoherente");
+    }
     return prueba::resultado();
 }

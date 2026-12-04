@@ -637,6 +637,7 @@ void VistaPlaca::traza_lineas()
         const QColor col = colores[k % 6];
         QString como = ac.espejo ? tr(" (en espejo)")
                      : ac.conectores.size() > 2 ? tr(" (en pila)") : QString();
+        if (ac.giro) como += tr(", girado 180°");
         if (!ac.primer_pin.isEmpty()) como += tr(", desde el pin %1 de %2").arg(ac.primer_pin, ac.grande);
         for (int i = 0; i + 1 < ac.conectores.size(); ++i)
             traza(ac.conectores[i], ac.conectores[i + 1], false, col,
