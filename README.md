@@ -51,7 +51,8 @@ La **contraparte de visualización gráfica de
 >   *mcu-sim*.
 > * **Placas sin MCU**, con la sobrecorriente como alarma (plan §18), y
 >   **varias placas enchufadas** —un `<sistema>`—, también en pila
->   (plan §19 y §20).
+>   (plan §19 y §20), y conectores de distinto tamaño —un chip en un zócalo
+>   mayor, con `primer_pin`— (plan §54).
 > * **La ilustración** (plan §21 a §46): cada placa con su dibujo, y sobre él
 >   lo que pasa. Se ven:
 >   * los LED que brillan y los botones que se hunden;
@@ -231,7 +232,8 @@ los botones que se pulsan, los mandos que giran sobre él —la rueda gira el
 encoder del KY-040—, el aspa de un servo que gira con su ángulo y las
 pantallas que enseñan lo que enseñaría la de verdad —el TFT de 128x160, por
 `T_IMAGEN`—, y en un sistema todas las placas una al lado de otra con una
-línea por cada conector enchufado o hilo —que llega al centro de un pin
+línea por cada conector enchufado o hilo —la de un conector pequeño en uno
+grande sale de los pines que toca, y el panel dice desde qué pin— —que llega al centro de un pin
 derecho y al codo de uno acodado, con un círculo (plan §44 y §46)—, que cada placa enseña o esconde con
 su botón «Conexiones» —o todas a la vez, y en la edición se enseñan solas—.
 **Arrancando con `--edit`** (plan §45; sin él, la ilustración solo se mira),

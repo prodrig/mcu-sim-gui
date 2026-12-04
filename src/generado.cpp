@@ -244,8 +244,13 @@ QByteArray dibujo_generado(const PlacaGui& placa, const QString& placa_id,
         for (int pin = 1; pin <= fi * co; ++pin) {
             // zigzag: 1 y 2 en la primera columna, 3 y 4 en la segunda...;
             // por filas: la primera fila entera, luego la segunda
-            const int col = c.zigzag ? (pin - 1) / fi : (pin - 1) % co;
-            const int fil = c.zigzag ? (pin - 1) % fi : (pin - 1) / co;
+            // en U (dip): del 1 al N/2 por la de abajo, y vuelta por arriba
+            int col = c.zigzag ? (pin - 1) / fi : (pin - 1) % co;
+            int fil = c.zigzag ? (pin - 1) % fi : (pin - 1) / co;
+            if (c.dip && fi == 2) {
+                fil = pin <= co ? 1 : 0;
+                col = pin <= co ? pin - 1 : 2 * co - pin;
+            }
             s += QStringLiteral("    <rect id=\"%1.%2\" x=\"%3\" y=\"%4\" width=\"1.1\" "
                                 "height=\"1.1\" fill=\"#d4af37\"/>\n")
                      .arg(id).arg(pin)

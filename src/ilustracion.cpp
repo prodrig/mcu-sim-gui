@@ -526,9 +526,25 @@ void VistaPlaca::traza_lineas()
         }
         return r.center();
     };
+    // De un acople de distinto tamaño, el conector grande es la caja de los
+    // pines que toca (`ocupados`): la línea sale de la mitad que se usa
+    QHash<QString, QRectF> cajas_acople;
+    for (const AcopleGui& ac : placa_.acoples) {
+        if (ac.grande.isEmpty() || ac.ocupados.isEmpty()) continue;
+        QRectF u;
+        for (const QString& q : ac.ocupados) {
+            const QRectF r = caja_de(ac.grande + QLatin1Char('.') + q);
+            if (!r.isNull()) u = u.isNull() ? r : u.united(r);
+        }
+        if (!u.isNull()) cajas_acople.insert(ac.grande, u);
+    }
+    auto caja_con = [&](const QString& ref) {
+        const auto it = cajas_acople.constFind(ref);
+        return it != cajas_acople.constEnd() ? *it : caja_de(ref);
+    };
     // La caja a la que llega la línea: la del pin, o su punto
     auto caja_linea = [&](const QString& ref) {
-        QRectF r = caja_de(ref);
+        QRectF r = caja_con(ref);
         if (r.isNull()) return en_escena(placa_de(ref));
         if (al_centro(ref)) return QRectF(punto_pin(ref), QSizeF(0, 0));
         return r;
@@ -541,7 +557,7 @@ void VistaPlaca::traza_lineas()
         return trazado::enganche(r, hacia);
     };
     auto centro = [&](const QString& ref) {
-        QRectF r = caja_de(ref);
+        QRectF r = caja_con(ref);
         if (r.isNull()) r = en_escena(placa_de(ref));
         return r.center();
     };
@@ -621,6 +637,7 @@ void VistaPlaca::traza_lineas()
         const QColor col = colores[k % 6];
         QString como = ac.espejo ? tr(" (en espejo)")
                      : ac.conectores.size() > 2 ? tr(" (en pila)") : QString();
+        if (!ac.primer_pin.isEmpty()) como += tr(", desde el pin %1 de %2").arg(ac.primer_pin, ac.grande);
         for (int i = 0; i + 1 < ac.conectores.size(); ++i)
             traza(ac.conectores[i], ac.conectores[i + 1], false, col,
                   QStringLiteral("%1 ⇄ %2").arg(ac.conectores[i], ac.conectores[i + 1]) + como);

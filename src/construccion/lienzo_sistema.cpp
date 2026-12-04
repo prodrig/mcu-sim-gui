@@ -269,12 +269,40 @@ void LienzoSistema::reconstruye()
     reconstruyendo_ = false;
 }
 
-QRectF LienzoSistema::caja_conector(const QString& ref) const
+const GeomCon* LienzoSistema::forma(const QString& ref) const
+{
+    const PlacaSis* p = s_.placa(placa_de(ref));
+    if (!p) return nullptr;
+    const Tarjeta& t = tarjeta(*p);
+    const auto it = t.formas.constFind(ref.section(QLatin1Char('/'), 1));
+    return it == t.formas.constEnd() ? nullptr : &*it;
+}
+
+QString LienzoSistema::ocupados(const AcopleSis& a, QString& grande, QStringList& pines) const
+{
+    grande.clear();
+    pines.clear();
+    if (a.conectores.size() != 2) return QString();
+    const GeomCon* g0 = forma(a.conectores[0]);
+    const GeomCon* g1 = forma(a.conectores[1]);
+    if (!g0 || !g1 || (g0->n() == g1->n() && a.primer_pin.isEmpty())) return QString();
+    const int ig = g1->n() > g0->n() ? 1 : 0;
+    const GeomCon& g = ig ? *g1 : *g0, & p = ig ? *g0 : *g1;
+    QVector<int> m;
+    const QString e = coloca_acople(g, p, a.espejo, a.primer_pin, m);
+    if (!e.isEmpty()) return e;
+    grande = a.conectores[ig];
+    std::sort(m.begin(), m.end());
+    for (int q : m) pines << g.nombres.value(q - 1, QString::number(q));
+    return QString();
+}
+
+QRectF LienzoSistema::caja_conector(const QString& ref, const QStringList& solo) const
 {
     QRectF r;
     const QString pre = ref + QLatin1Char('.');
     for (auto it = pins_.cbegin(); it != pins_.cend(); ++it)
-        if (it.key().startsWith(pre)) {
+        if (it.key().startsWith(pre) && (solo.isEmpty() || solo.contains(it.key().mid(pre.size())))) {
             const QRectF c = it.value()->sceneBoundingRect();
             r = r.isNull() ? c : r.united(c);
         }
@@ -322,12 +350,18 @@ void LienzoSistema::actualiza_lineas(const QString& id)
         QVector<QPointF> ps;
         QVector<QPointF> ds;
         QVector<QRectF> cs;
+        // De dos de distinto tamaño, el grande engancha por los pines que toca
+        QString grande;
+        QStringList toca;
+        if (l->acople())
+            for (const AcopleSis& a : std::as_const(s_.acoples))
+                if (a.linea() == l->linea()) ocupados(a, grande, toca);
         for (const QString& x : partes) {
             QPointF d;
             QRectF c;
             QPointF p;
             if (l->acople()) {
-                c = caja_conector(x);
+                c = caja_conector(x, x == grande ? toca : QStringList());
                 p = c.center();
                 const ItemTarjeta* t = items_.value(placa_de(x));
                 const QRectF b = t ? t->sceneBoundingRect() : c;
@@ -525,6 +559,29 @@ bool LienzoSistema::acopla(bool espejo)
     a.conectores = cs;
     a.espejo = espejo && cs.size() == 2;
     a.pila = cs.size() > 2;
+    // Dos de distinto tamaño: los pines elegidos dicen dónde va el pequeño
+    // en el grande -su pin sobre el del grande-, y de ahí primer_pin
+    if (cs.size() == 2) {
+        const GeomCon* g0 = forma(cs[0]);
+        const GeomCon* g1 = forma(cs[1]);
+        if (g0 && g1 && g0->n() != g1->n()) {
+            const int ig = g1->n() > g0->n() ? 1 : 0;
+            const GeomCon& g = ig ? *g1 : *g0, & p = ig ? *g0 : *g1;
+            auto elegido = [&](const QString& con, const GeomCon& f) {
+                for (const QString& r : pines_)
+                    if (r.startsWith(con + QLatin1Char('.'))) return f.busca(r.mid(con.size() + 1));
+                return 0;
+            };
+            const int q = primer_pin_de(g, p, a.espejo, elegido(cs[ig], g), elegido(cs[1 - ig], p));
+            if (!q) {
+                QVector<int> m;
+                emit mensaje(QStringLiteral("%1 no cabe en %2 con esos pines: %3")
+                                 .arg(cs[1 - ig], cs[ig], coloca_acople(g, p, a.espejo, QString(), m)));
+                return false;
+            }
+            a.primer_pin = g.nombres.value(q - 1, QString::number(q));
+        }
+    }
     s.acoples.push_back(a);
     pines_.clear();
     emit cambiado(s, QStringLiteral("acoplar"));

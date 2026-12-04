@@ -163,6 +163,32 @@ void PanelSistema::linea(const QString& ln)
                     n.acoples[k].espejo = v;
                     l_->cambia(n, QStringLiteral("espejo"));
                 });
+                // Dos de distinto tamaño: dónde cae el 1 del pequeño
+                const GeomCon* g0 = l_->forma(s.acoples[k].conectores[0]);
+                const GeomCon* g1 = l_->forma(s.acoples[k].conectores[1]);
+                if (!s.acoples[k].primer_pin.isEmpty() || (g0 && g1 && g0->n() != g1->n())) {
+                    auto* pp = new QLineEdit(s.acoples[k].primer_pin, cuerpo_);
+                    pp->setObjectName(QStringLiteral("primer_pin"));
+                    pp->setToolTip(QStringLiteral("primer_pin: el pin del conector grande (número o nombre) "
+                                                  "donde cae el 1 del pequeño"));
+                    form_->addRow(QStringLiteral("Primer pin"), pp);
+                    QString grande;
+                    QStringList toca;
+                    const QString e = l_->ocupados(s.acoples[k], grande, toca);
+                    auto* info = new QLabel(e.isEmpty() ? (grande.isEmpty() ? QString()
+                                                           : QStringLiteral("En %1, del %2 al %3")
+                                                                 .arg(grande, toca.value(0), toca.value(toca.size() - 1)))
+                                                        : QStringLiteral("<font color=\"#b00\">%1</font>").arg(e.toHtmlEscaped()),
+                                            cuerpo_);
+                    info->setWordWrap(true);
+                    form_->addRow(QString(), info);
+                    connect(pp, &QLineEdit::editingFinished, this, [this, k, pp] {
+                        Sistema n = l_->sistema();
+                        if (k >= n.acoples.size() || n.acoples[k].primer_pin == pp->text().trimmed()) return;
+                        n.acoples[k].primer_pin = pp->text().trimmed();
+                        l_->cambia(n, QStringLiteral("primer pin"));
+                    });
+                }
             }
     auto* vis = new QCheckBox(QStringLiteral("Se ve"), cuerpo_);
     vis->setChecked(!s.ocultas.contains(ln));

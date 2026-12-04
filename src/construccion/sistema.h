@@ -56,12 +56,38 @@ struct AcopleSis {
     QStringList conectores;      // "N/CN5", "S/J5"; tres o más: una pila
     bool espejo = false;
     bool pila = false;           // escrito con conectores= (aunque sean dos)
+    // Dos de distinto tamaño (doc/analisis_acople_compatible.md de mcu-sim):
+    // el pin del grande donde cae el 1 del pequeño. Vacío: el de siempre
+    QString primer_pin;
     QString linea() const { return QStringLiteral("acople ") + conectores.join(QLatin1Char(' ')); }
     bool operator==(const AcopleSis& o) const
     {
-        return conectores == o.conectores && espejo == o.espejo && pila == o.pila;
+        return conectores == o.conectores && espejo == o.espejo && pila == o.pila &&
+               primer_pin == o.primer_pin;
     }
 };
+
+// LA FORMA DE UN CONECTOR, para acoplar dos de distinto tamaño como lo hace
+// mcu-sim (Netlist::coloca, parts/netlist.h): filas x columnas, numerados en
+// zigzag, por filas o en U (dip). Aquí solo para avisar antes y para saber
+// qué pines del grande toca el pequeño; quien decide es mcu-sim al validar.
+struct GeomCon {
+    int filas = 1, columnas = 1;
+    QString numeracion = QStringLiteral("zigzag");
+    QStringList nombres;         // el de cada pin, o su número
+    int n() const { return filas * columnas; }
+    void fila_col(int k, int& f, int& c) const;
+    int pin(int f, int c) const;
+    int espejo(int k) const;
+    int busca(const QString& s) const;   // por número o nombre; 0 si no
+};
+GeomCon geom_conector(const QMap<QString, QString>& atributos);
+// Dónde cae cada pin del pequeño `p` en el grande `g` (m[k - 1], de 1 a N),
+// con su 1 en `primer`; o el problema, como lo diría mcu-sim
+QString coloca_acople(const GeomCon& g, const GeomCon& p, bool espejo, const QString& primer, QVector<int>& m);
+// El pin del grande donde cae el 1 del pequeño si su pin `kp` va sobre el
+// `kg` del grande (lo que se elige con Ctrl+clic); 0 si así se sale
+int primer_pin_de(const GeomCon& g, const GeomCon& p, bool espejo, int kg, int kp);
 
 struct McuSis {
     QString ref;                 // "N/u0"
@@ -143,6 +169,7 @@ struct Tarjeta {
     QVector<PinTarjeta> pines;
     QMap<QString, QStringList> conectores;   // id -> nombres de sus pines, en orden
     QMap<QString, QString> perfiles;          // id -> su perfil= (B14), si lo dice
+    QMap<QString, GeomCon> formas;            // id -> su forma, para primer_pin
     QStringList mcus;            // los id de sus <mcu>
     QString error;
     const PinTarjeta* pin(const QString& n) const;

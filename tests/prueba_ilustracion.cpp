@@ -53,6 +53,9 @@
 //       generado, su vidrio. Y los TROZOS: la ventana dice imagen_parcial=1 en
 //       T_VERSION y pega cada T_IMAGEN_RECT en la última imagen; uno que se
 //       sale, o sin la entera antes, se ignora y se dice.
+//   I11b (plan §54) un acople de distinto tamaño: primer_pin, grande y
+//       ocupados de T_PLACA; la línea sale de los pines que toca, y el
+//       dibujo generado de un conector dip, en U
 //   I12 (plan §29) el mando de un encoder: el efecto `giro` -el anillo gira
 //       con la posición, sobre su centro, una vuelta cada max - min + 1-; sin
 //       numérico que lo mueva se dice y se queda sin efecto; y con el
@@ -1467,6 +1470,54 @@ int main(int argc, char** argv)
         comprueba(vp->lineas()[0].item->isVisible() && vp->lineas()[1].item->isVisible() &&
                       !vp->lineas()[2].item->isVisible(),
                   "el de L1, sus dos acoples, y no el hilo, que no es suyo");
+    }
+
+    // -------------------------------------------------------------------------
+    std::printf("I11b Un acople de distinto tamano: la linea sale de los pines que toca\n");
+    {
+        // mcu-sim (doc/analisis_acople_compatible.md): un J5 de 4 en el CN5
+        // de 10, desde su pin 3; manda el grande y los pines que toca
+        QByteArray sx(SISTEMA_XML);
+        sx.replace("<placa id=\"N\" nombre=\"nucleo-f446re\" fichero=\"nucleo_f446re.xml\"/>",
+                   "<placa id=\"N\" nombre=\"nucleo-f446re\" fichero=\"nucleo_f446re.xml\">\n"
+                   "    <conector ref=\"N/CN5\" filas=\"1\" columnas=\"10\" numeracion=\"zigzag\" acople=\"0\"/>\n"
+                   "  </placa>");
+        sx.replace("<placa id=\"S\" nombre=\"shield-leds\" fichero=\"shield_leds.xml\"/>",
+                   "<placa id=\"S\" nombre=\"shield-leds\" fichero=\"shield_leds.xml\">\n"
+                   "    <conector ref=\"S/J5\" filas=\"2\" columnas=\"2\" numeracion=\"dip\" acople=\"0\"/>\n"
+                   "  </placa>");
+        sx.replace("<acopla a=\"N/CN5\" b=\"S/J5\"/>",
+                   "<acopla a=\"N/CN5\" b=\"S/J5\" primer_pin=\"3\" grande=\"N/CN5\" ocupados=\"3 4 5 6\"/>");
+        const PlacaGui s = placa_de(sx.constData(), CATALOGO_SISTEMA_XML);
+        comprueba(s.acoples.size() == 1 && s.acoples[0].primer_pin == "3" && s.acoples[0].grande == "N/CN5" &&
+                      s.acoples[0].ocupados == QStringList({"3", "4", "5", "6"}) &&
+                      s.placas.size() == 2 && s.placas[1].conectores.size() == 1 &&
+                      s.placas[1].conectores[0].dip && !s.placas[1].conectores[0].zigzag,
+                  "T_PLACA: primer_pin, el grande y los pines que toca; y numeracion=\"dip\"");
+        VistaIlustracion il(s);
+        il.resize(900, 500);
+        il.show();
+        espera([] { return false; }, 50);
+        VistaPlaca* v = il.vista("N");
+        if (!v) return resultado();
+        comprueba(v->lineas().size() >= 1 && !v->lineas()[0].hilo &&
+                      v->lineas()[0].item->toolTip() ==
+                          QString::fromUtf8("N/CN5 ⇄ S/J5, desde el pin 3 de N/CN5"),
+                  "la linea del acople lo dice en su ayuda: desde el pin 3 de N/CN5");
+        QRectF u;
+        for (const char* q : {"N/CN5.3", "N/CN5.4", "N/CN5.5", "N/CN5.6"})
+            u = u.isNull() ? v->caja_de(q) : u.united(v->caja_de(q));
+        const QRectF cn5 = v->caja_de("N/CN5");
+        const VistaPlaca::Linea& l0 = v->lineas()[0];
+        comprueba(!u.isNull() && u.right() < cn5.right() - 1 &&
+                      std::abs(l0.pa.x() - u.right()) < 0.01 && std::abs(l0.pa.y() - u.center().y()) < 0.01,
+                  "y sale del lado de los pines 3 a 6 de CN5, no del conector entero");
+        // El dibujo generado del J5, en U: el 1 abajo a la izquierda y el 4 encima
+        const QRectF p1 = v->caja_de("S/J5.1"), p2 = v->caja_de("S/J5.2"), p4 = v->caja_de("S/J5.4");
+        comprueba(!p1.isNull() && std::abs(p4.center().x() - p1.center().x()) < 0.01 &&
+                      p4.center().y() < p1.center().y() && p2.center().x() > p1.center().x() &&
+                      std::abs(p2.center().y() - p1.center().y()) < 0.01,
+                  "el dibujo generado de un conector dip, en U: el 2 al lado del 1 y el 4 encima del 1");
     }
 
     // -------------------------------------------------------------------------

@@ -340,6 +340,38 @@ int main(int argc, char** argv)
     comprueba(!ls->acopla() && v.sistema().acoples.size() == 4,
               "ni dos con perfiles distintos (B14): st_morpho.cn7 con arduino_uno_r3.alimentacion");
     ls->olvida_pines();
+    {
+        // Dos de distinto tamano: un 74HC00 (DIP14) en un zocalo de 20. Los
+        // pines elegidos dicen donde: el 1 del chip sobre el 4 del zocalo
+        const Entrada* zocalo = entrada(v, Entrada::Tarjeta, "zocalo_dip20");
+        const Entrada* chip = entrada(v, Entrada::Tarjeta, "74hc00");
+        comprueba(zocalo && chip && ls->coloca(*zocalo, {300, 0}, "Z") == "Z" &&
+                      ls->coloca(*chip, {300, 120}, "U") == "U",
+                  "el zocalo de 20 y el 74HC00, colocados");
+        ls->elige_pin("U/J1.1");
+        ls->elige_pin("Z/ZIF.5");
+        comprueba(!ls->acopla() && v.sistema().acoples.size() == 4,
+                  "con su 1 en el 5 del zocalo, el DIP14 se sale: no se acopla");
+        ls->olvida_pines();
+        ls->elige_pin("U/J1.14");
+        ls->elige_pin("Z/ZIF.17");
+        comprueba(ls->acopla() && v.sistema().acoples.size() == 5 &&
+                      v.sistema().acoples[4].primer_pin == "4",
+                  "su 14 sobre el 17 del zocalo: primer_pin=\"4\", calculado de los pines elegidos");
+        QString grande;
+        QStringList toca;
+        comprueba(ls->ocupados(v.sistema().acoples[4], grande, toca).isEmpty() && grande == "Z/ZIF" &&
+                      toca == QStringList({"4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17"}),
+                  "y toca del 4 al 10 y del 11 al 17 del zocalo (en U)");
+        Sistema n = v.sistema();
+        n.acoples[4].primer_pin = "5";
+        comprueba(!ls->ocupados(n.acoples[4], grande, toca).isEmpty(), "con primer_pin=5 se saldria, y lo dice");
+        v.deshacer()->undo();
+        v.deshacer()->undo();
+        v.deshacer()->undo();
+        comprueba(v.sistema().acoples.size() == 4 && !v.sistema().placa("Z") && !v.sistema().placa("U"),
+                  "deshecho: el sistema de antes");
+    }
     ls->elige_placa("S");
     comprueba(ls->gira() && v.sistema().placa("S")->giro == 90, "girar el servo");
     v.deshacer()->undo();
@@ -395,5 +427,28 @@ int main(int argc, char** argv)
     comprueba(v.abre(src + "/placas/servo_sg90.xml", &e, VentanaBuild::ComoSistema) &&
                   v.modo() == VentanaBuild::EnSistema && v.sistema().placas.size() == 1,
               "servo_sg90: un sistema de una tarjeta");
+
+    std::printf("== primer_pin: se lee y se escribe en su sitio\n");
+    {
+        const QString t = "<sistema nombre=\"z\">\n"
+                          "  <placa id=\"Z\" fichero=\"zocalo_dip20.xml\"/>\n"
+                          "  <placa id=\"U\" fichero=\"logica/74hc00.xml\"/>\n"
+                          "  <!-- el chip, en el zocalo -->\n"
+                          "  <acopla a=\"Z/ZIF\" b=\"U/J1\" primer_pin=\"1\"/>\n"
+                          "</sistema>\n";
+        QString err;
+        Sistema z = lee_sistema(t, src + "/placas", &err);
+        comprueba(err.isEmpty() && z.acoples.size() == 1 && z.acoples[0].primer_pin == "1" &&
+                      texto_sistema(z, src + "/placas") == t,
+                  "leido, con primer_pin=\"1\", y escrito sin cambios: los mismos bytes");
+        z.acoples[0].primer_pin = "4";
+        const QString t4 = texto_sistema(z, src + "/placas");
+        comprueba(t4.contains("<acopla a=\"Z/ZIF\" b=\"U/J1\" primer_pin=\"4\"/>") &&
+                      t4.contains("<!-- el chip, en el zocalo -->"),
+                  "con otro primer_pin, cambia solo ese atributo");
+        z.acoples[0].primer_pin.clear();
+        comprueba(texto_sistema(z, src + "/placas").contains("<acopla a=\"Z/ZIF\" b=\"U/J1\"/>"),
+                  "y sin el, el atributo se va");
+    }
     return prueba::resultado();
 }

@@ -525,7 +525,13 @@ nodo (`banco`).
   dos conectores enchufados, o tres o más en pila. *En espejo* se marca en las
   propiedades del acople. Dos conectores con nombre —un Arduino, un morpho, un
   BoosterPack— solo se acoplan si sus pines casan: un morpho no entra en un
-  Arduino, y `mcu-sim` lo comprueba también al validar;
+  Arduino, y `mcu-sim` lo comprueba también al validar. **Dos de distinto
+  tamaño** —un chip DIP14 en un zócalo de 20, un IDC20 en un IDC40— se
+  acoplan si el pequeño cabe en el grande: los dos pines elegidos dicen
+  dónde (el 14 del chip sobre el 17 del zócalo lo pone con su 1 en el 4), y
+  eso es el **primer pin**, que se ve y se cambia en las propiedades del
+  acople, con los pines del grande que toca. Si con esos pines se sale, no
+  se acopla y lo dice;
 * en las propiedades de una placa, su giro, su escala y el **firmware de cada
   MCU** (`<mcu ref>`).
 

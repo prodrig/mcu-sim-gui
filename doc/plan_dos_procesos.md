@@ -3203,3 +3203,34 @@ con el `mcu-sim` de verdad: las memorias del banco de piezas y de
 `discovery_min.xml`, el diálogo con la fila de la Flash, y lanzar con
 `--contenido`: *Detener mcu-sim* lo para con `T_PARA` y la Flash queda en su
 fichero, en Intel HEX.
+
+## 54. Conectores de distinto tamaño: `primer_pin`
+
+*04-12-2026.* `mcu-sim` acopla dos conectores de distinto tamaño si el
+pequeño cabe en el grande —un DIP14 en un zócalo de 20, un IDC20 en un
+IDC40—, con `primer_pin` (su `doc/analisis_acople_compatible.md`), y
+conoce una numeración más, `dip` (en U). En la ventana:
+
+* `T_PLACA`: el `<acopla>` trae `primer_pin`, `grande` y `ocupados` —los
+  pines del grande que toca el pequeño—, y el `<conector>`, `numeracion="dip"`
+  (`AcopleGui`, `ConectorGui::dip`; `doc/protocolo.md`). Quien empareja los
+  pines sigue siendo `mcu-sim`: la ventana no repite la cuenta;
+* **la línea del acople** sale, en el grande, de la caja de los pines que
+  toca y no de la del conector entero: se ve qué mitad se usa. Su ayuda dice
+  «desde el pin 3 de N/CN5»;
+* **el panel**: «enchufado a ⇄ S/J5, desde el pin 3 de N/CN5»;
+* **el dibujo generado** de un conector `dip` (placas sin SVG), en U.
+
+En `mcu-sim-build` (su `doc/analisis_build.md`, B15): `AcopleSis` lee y
+escribe `primer_pin` en su sitio; Ctrl+K lo calcula de los dos pines
+elegidos y no acopla si así se sale; las propiedades del acople lo enseñan
+y lo cambian, con los pines del grande que toca; y la línea del lienzo
+engancha también a esos pines. Para eso el build conoce la forma de cada
+conector (`GeomCon`, `coloca_acople`), con la misma cuenta que `mcu-sim`, que
+es quien decide al validar.
+
+**Cómo se comprueba**: `prueba_ilustracion` (I11b: la lectura, la ayuda, la
+línea desde los pines 3 a 6 y el dibujo generado en U), `prueba_ventana`
+(G7b: el panel), `prueba_build` (el zócalo y el 74HC00: uno que se sale, el
+`primer_pin` calculado, los pines que toca, deshacer, y la lectura y
+escritura en su sitio).

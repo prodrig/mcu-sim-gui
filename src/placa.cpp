@@ -257,7 +257,9 @@ bool junta_placa(const QByteArray& xml, const QVector<PiezaGui>& catalogo,
             c.ref      = texto(a, "ref");
             c.filas    = a.value(QLatin1String("filas")).toInt();
             c.columnas = a.value(QLatin1String("columnas")).toInt();
-            c.zigzag   = a.value(QLatin1String("numeracion")) != QLatin1String("filas");
+            c.zigzag   = a.value(QLatin1String("numeracion")) != QLatin1String("filas") &&
+                         a.value(QLatin1String("numeracion")) != QLatin1String("dip");
+            c.dip      = a.value(QLatin1String("numeracion")) == QLatin1String("dip");
             c.acodado  = a.value(QLatin1String("acodado")) == QLatin1String("si");
             bool ok = false;
             const int k = a.value(QLatin1String("acople")).toInt(&ok);
@@ -275,6 +277,9 @@ bool junta_placa(const QByteArray& xml, const QVector<PiezaGui>& catalogo,
             else
                 for (const QString& c : ac.conectores) ac.placas << placa_de(c);
             ac.espejo = a.value(QLatin1String("espejo")) == QLatin1String("si");
+            ac.primer_pin = texto(a, "primer_pin");
+            ac.grande = texto(a, "grande");
+            ac.ocupados = lista(texto(a, "ocupados"));
             placa.acoples.push_back(ac);
         } else if (r.name() == QLatin1String("ruta")) {
             // Plan §38: una línea en tramos rectos

@@ -230,9 +230,10 @@ placas unen:
 | :--- | :--- | :--- |
 | `<placa id>` | `piezas` | Cuántas piezas lleva la placa |
 | `<placa>/<mcu>` | `ref`, `tipo` | Sus chips. No son los `<mcu id>` del sistema, que siguen fuera |
-| `<placa>/<conector>` | `ref`, `filas`, `columnas`, `numeracion` | Sus conectores y su forma |
+| `<placa>/<conector>` | `ref`, `filas`, `columnas`, `numeracion` | Sus conectores y su forma. `numeracion` es `zigzag`, `filas` o `dip` (en U, como un DIP o su zócalo: del 1 al N/2 por abajo y vuelta por arriba) |
 | | `acople` | El `n` del acople en que está; sin él, al aire |
 | `<acopla>` | `n`, `conectores`, `placas` | El acople: sus conectores **en orden** y la placa de cada uno. Con más de dos es una **pila** (PC/104): el pin *k* es el mismo en todas. Con dos, lleva además `a=` y `b=`, como en la primera versión de los sistemas |
+| | `primer_pin`, `grande`, `ocupados` | Solo en uno de **dos conectores de distinto tamaño** (un DIP14 en un zócalo de 20; `doc/analisis_acople_compatible.md` de `mcu-sim`): el pin del grande donde cae el 1 del pequeño, como lo escribió el sistema; el grande; y los pines del grande que toca el pequeño, por su nombre y en orden. La línea del acople engancha a esos pines y no a todo el conector. Una ventana que no los conoce los ignora |
 | `<hilo>` | `placas` | Las dos placas que une | **A una ventana de la versión 1** le llega lo
 mismo con la raíz `<placa nombre="...">` y sin las `<placa id>`, `<acopla>` e
 `<hilo>`: la pinta, sin agrupar. Una placa suelta se manda igual en las dos.

@@ -115,7 +115,8 @@ struct EnlaceTabla {
 struct ConectorGui {
     QString ref;              // "N/CN5"
     int     filas = 1, columnas = 0;
-    bool    zigzag = true;    // numeracion="zigzag" (o "filas")
+    bool    zigzag = true;    // numeracion="zigzag" (o "filas", o "dip")
+    bool    dip = false;      // numeracion="dip": en U, como un DIP o su zócalo
     int     acople = -1;      // índice en PlacaGui::acoples, o -1 si al aire
     // Plan §44: los pines salen de lado, por el borde -una tira acodada-. Un
     // hilo llega al codo de un pin acodado y al centro de uno derecho (§46)
@@ -149,6 +150,12 @@ struct AcopleGui {
     QStringList conectores;   // "N/CN5", "S/J5"
     QStringList placas;       // "N", "S"
     bool        espejo = false;
+    // De dos conectores de distinto tamaño (mcu-sim, su
+    // doc/analisis_acople_compatible.md): el pin del grande donde cae el 1
+    // del pequeño, el grande y sus pines que tocan algo. La línea del acople
+    // engancha a esos pines, no a todo el conector. Vacíos en uno de siempre
+    QString     primer_pin, grande;
+    QStringList ocupados;
 };
 struct HiloGui {
     QString a, b;             // "N/CN9.2", "S/J9.1"
