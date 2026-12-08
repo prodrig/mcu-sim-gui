@@ -47,6 +47,7 @@ public:
     void        pon_sondas(const QStringList& s);
     bool        anade(const QString& sonda);    // false si está vacía o repetida
     void        quita(int k);
+    bool        quita(const QString& sonda);   // por su texto; false si no estaba
     bool        completa() const;
     void        pon_completa(bool si);
     // Lo que el autocompletado ofrece: los nodos y los observables

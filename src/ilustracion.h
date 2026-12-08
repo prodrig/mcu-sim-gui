@@ -345,6 +345,15 @@ public:
 
     // Fase 3. Los mandos: apagados hasta que el modelo espera o corre
     void activa_mandos(bool si);
+    // EL ANALIZADOR LÓGICO, con el botón derecho: las sondas que hay en un
+    // punto de la vista -lo que deja ver la pieza de debajo, `N/LD2.encendido`,
+    // y el nodo de la patilla dibujada de debajo, `PD12` o `N/PD12`-, en el
+    // menú, con un tick las elegidas. Un clic en una la elige o la quita, y
+    // el menú se queda abierto para verlo (`alterna_sonda`). Las elegidas
+    // las dice la ventana, que es quien las guarda
+    void pon_sondas(const QStringList& elegidas) { sondas_ = elegidas; }
+    QStringList sondas() const { return sondas_; }
+    QStringList sondas_en(const QPoint& p) const;
     bool mandos_activos() const { return activos_ && !edicion_; }
     // Dónde hay que pinchar, en la vista, para tocar una pieza
     QPoint donde(int pieza) const;
@@ -440,6 +449,8 @@ public:
 
 signals:
     void orden(quint16 pieza, quint16 mando, float valor);
+    // Una sonda elegida (o quitada, `elegida` a false) con el botón derecho
+    void alterna_sonda(const QString& sonda, bool elegida);
     // Plan §34: alguien ha cambiado dónde está una placa, o cómo; o el lienzo
     void disposicion_cambiada();
     // Plan §35: la vista deja de estar ajustada, o vuelve a estarlo
@@ -602,6 +613,7 @@ private:
     int                           pulsada_ = -1;   // la viva con el dedo encima
     int                           mando_pulsado_ = -1;
     QPointer<QMenu>               menu_;
+    QStringList                   sondas_;      // las del analizador, elegidas
     bool                          fase_ = true; // del parpadeo: contorno visible
 };
 
@@ -639,6 +651,8 @@ public:
     InformeDibujo informe(const QString& placa_id) const;
     // Fase 3: los mandos de todos los dibujos, los de ahora y los que vengan
     void activa_mandos(bool si);
+    // El analizador lógico, con el botón derecho (VistaPlaca::sondas_en)
+    void pon_sondas(const QStringList& elegidas);
 
     // Plan §34: el modo de edición, como el botón «Edición». Sin poder
     // editar (plan §45), no entra
@@ -696,6 +710,8 @@ public:
     bool elige_placa(const QString& placa_id);
 
 signals:
+    // Una sonda elegida o quitada con el botón derecho en la ilustración
+    void alterna_sonda(const QString& sonda, bool elegida);
     // Se ha pulsado «Abrir dibujo…», con esa placa en el desplegable
     void pide_dibujo(const QString& placa_id);
     // Una orden de cualquiera de sus dibujos

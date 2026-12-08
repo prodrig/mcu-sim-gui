@@ -307,7 +307,16 @@ autocompletado ofrece las de la placa:
   menos no se manda —`C1.tension:analogica:0.01`—.
 
 **«Añadir»** y **«Quitar»** (la elegida en las ondas, con un clic en su
-nombre). La lista se recuerda por placa. **Antes de arrancar se piden solas**,
+nombre). O **con el botón derecho en la ilustración**: sobre una pieza o una
+patilla dibujada, el menú trae, en «Sondas del analizador», las que hay en ese
+punto —lo que deja ver la pieza (`B1.pulsado`) y el nodo de la patilla
+(`PA4`)—, detrás de los mandos si los tiene. Un clic en una la elige y le pone
+un **tick** a su izquierda; otro clic sobre ella la quita, y el tick se va. El
+menú sigue abierto para verlo, y se cierra con Esc o con un clic fuera. Lo
+que se elige ahí sale en la pestaña, y lo que se quita en la pestaña, sin tick
+en el menú.
+
+![El menú del botón derecho sobre un botón: sus mandos y, debajo, su sonda elegida con el tick](img/menu_sondas.png) La lista se recuerda por placa. **Antes de arrancar se piden solas**,
 y graban desde el primer instante; con la simulación en marcha, al pulsar
 **«Capturar»** —lo de antes se olvida—. El modo dice qué pasa si la ventana no
 da abasto: **con huecos**, el modelo tira lo que no cabe y el hueco sale rayado;

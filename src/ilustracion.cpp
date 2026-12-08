@@ -2095,8 +2095,77 @@ void VistaPlaca::wheelEvent(QWheelEvent* e)
     QGraphicsView::wheelEvent(e);
 }
 
+namespace {
+// Un menú que no se cierra al elegir una sonda: el tick se ve ponerse y
+// quitarse. Lo demás -los mandos- se cierra como siempre
+class MenuSondas : public QMenu {
+public:
+    using QMenu::QMenu;
+protected:
+    void mouseReleaseEvent(QMouseEvent* e) override
+    {
+        QAction* a = actionAt(e->pos());
+        if (a && a->isEnabled() && a->property("sonda").isValid()) {
+            a->trigger();
+            e->accept();
+            return;
+        }
+        QMenu::mouseReleaseEvent(e);
+    }
+    void keyPressEvent(QKeyEvent* e) override
+    {
+        QAction* a = activeAction();
+        if (a && a->isEnabled() && a->property("sonda").isValid() &&
+            (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter || e->key() == Qt::Key_Space)) {
+            a->trigger();
+            e->accept();
+            return;
+        }
+        QMenu::keyPressEvent(e);
+    }
+};
+}
+
+// Las sondas que hay en ese punto: lo que dejan ver las piezas de debajo y
+// los nodos de las patillas dibujadas de debajo. Una patilla dibujada es el
+// elemento `<pieza>.<patilla>` del dibujo de su placa -el pin `P1.TX` de un
+// conector-; su nodo, el de T_PLACA, con su placa delante en un sistema
+QStringList VistaPlaca::sondas_en(const QPoint& p) const
+{
+    QStringList l;
+    for (const int i : vivas_en(p)) {
+        const PiezaGui* pz = nullptr;
+        for (const PiezaGui& x : placa_.piezas)
+            if (x.idx == vivas_[i].pieza) pz = &x;
+        if (!pz) continue;
+        for (const ObservableGui& o : pz->observables) {
+            const QString t = pz->id + QLatin1Char('.') + o.nombre;
+            if (!l.contains(t)) l << t;
+        }
+    }
+    const QPointF sp = mapToScene(p);
+    for (const PiezaGui& pz : placa_.piezas) {
+        const Capa* c = capa(pz.placa, false);
+        if (!c || !pz.visible) continue;
+        for (const PatillaGui& pt : pz.patillas) {
+            if (pt.nodo.isEmpty()) continue;
+            const QString el = pz.id_local + QLatin1Char('.') + pt.nombre;
+            if (!c->dibujo->existe(el)) continue;
+            // Medio milímetro de holgura: un pin de 1 mm se acierta
+            const QRectF r = c->raiz->mapRectToScene(c->dibujo->caja(el));
+            const double h = 0.5 / std::max(mm_de(*c), 1e-9) * escala(*c);
+            if (!r.adjusted(-h, -h, h, h).contains(sp)) continue;
+            const QString n = pz.placa.isEmpty() || pt.nodo.contains(QLatin1Char('/'))
+                                  ? pt.nodo : pz.placa + QLatin1Char('/') + pt.nodo;
+            if (!l.contains(n)) l << n;
+        }
+    }
+    return l;
+}
+
 // Todos los mandos de la pieza, con el botón derecho. Apagados si el modelo
-// no espera ni corre, pero se ven: así se sabe qué tiene.
+// no espera ni corre, pero se ven: así se sabe qué tiene. Y detrás, las
+// sondas del analizador lógico que hay en ese punto, con un tick las elegidas
 void VistaPlaca::contextMenuEvent(QContextMenuEvent* e)
 {
     if (edicion_) {
@@ -2108,15 +2177,18 @@ void VistaPlaca::contextMenuEvent(QContextMenuEvent* e)
         return;
     }
     const int i = viva_en(e->pos());
-    if (i < 0 || vivas_[i].mandos.isEmpty()) {
+    const QStringList sondas = sondas_en(e->pos());
+    const bool hay_mandos = i >= 0 && !vivas_[i].mandos.isEmpty();
+    if (!hay_mandos && sondas.isEmpty()) {
         QGraphicsView::contextMenuEvent(e);
         return;
     }
-    Viva& w = vivas_[i];
-    auto* menu = new QMenu(this);
-    menu->setObjectName(QStringLiteral("menu:%1").arg(w.pieza));
-    menu->addSection(w.ayuda.section(QLatin1Char('\n'), 0, 0));
-    for (int m = 0; m < w.mandos.size(); ++m) {
+    auto* menu = new MenuSondas(this);
+    menu->setObjectName(hay_mandos ? QStringLiteral("menu:%1").arg(vivas_[i].pieza)
+                                   : QStringLiteral("menu:sondas"));
+    for (int m = 0; hay_mandos && m < vivas_[i].mandos.size(); ++m) {
+        Viva& w = vivas_[i];
+        if (m == 0) menu->addSection(w.ayuda.section(QLatin1Char('\n'), 0, 0));
         const MandoGui& md = w.mandos[m];
         if (md.tipo == QLatin1String("continuo") || md.tipo == QLatin1String("discreto")) {
             auto* a = new QWidgetAction(menu);
@@ -2141,8 +2213,29 @@ void VistaPlaca::contextMenuEvent(QContextMenuEvent* e)
             }
         });
     }
+    if (!sondas.isEmpty()) {
+        menu->addSection(tr("Sondas del analizador"));
+        for (const QString& t : sondas) {
+            QAction* a = menu->addAction(t);
+            a->setObjectName(QStringLiteral("sonda:%1").arg(t));
+            a->setProperty("sonda", t);
+            a->setCheckable(true);
+            a->setChecked(sondas_.contains(t));
+            a->setToolTip(tr("Un clic la elige para el analizador logico, o la quita"));
+            connect(a, &QAction::toggled, this, [this, t](bool si) {
+                if (si && !sondas_.contains(t)) sondas_ << t;
+                if (!si) sondas_.removeAll(t);
+                emit alterna_sonda(t, si);
+            });
+        }
+    }
     abre_menu(menu, e->globalPos());
     e->accept();
+}
+
+void VistaIlustracion::pon_sondas(const QStringList& elegidas)
+{
+    if (vista_) vista_->pon_sondas(elegidas);
 }
 
 void VistaPlaca::activa_mandos(bool si)
@@ -2376,6 +2469,7 @@ VistaIlustracion::VistaIlustracion(const PlacaGui& placa, QWidget* padre)
     vista_ = new VistaPlaca(placa_, this);
     vista_->setObjectName(QStringLiteral("vista:"));
     connect(vista_, &VistaPlaca::orden, this, &VistaIlustracion::orden);
+    connect(vista_, &VistaPlaca::alterna_sonda, this, &VistaIlustracion::alterna_sonda);
     // Plan §34: arriba, el botón «Edición», que se queda pulsado, y lo que se
     // puede hacer con él
     {

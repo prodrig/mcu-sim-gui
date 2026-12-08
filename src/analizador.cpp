@@ -142,6 +142,14 @@ void Analizador::quita(int k)
     emit cambian_sondas(sondas_, completa());
 }
 
+bool Analizador::quita(const QString& sonda)
+{
+    if (!sondas_.removeOne(sonda.trimmed())) return false;
+    pinta_lista();
+    emit cambian_sondas(sondas_, completa());
+    return true;
+}
+
 void Analizador::pon_candidatos(const QStringList& c)
 {
     candidatos_ = c;

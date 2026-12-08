@@ -22,7 +22,8 @@
 //       entre los cursores;
 //   A7  en la ventana: las sondas recordadas se piden SOLAS con T_LISTO,
 //       antes de T_ARRANCA; lo que llega se pinta; el autocompletado ofrece
-//       los nodos y los observables de la placa;
+//       los nodos y los observables de la placa; y lo que se elige o se quita
+//       con el boton derecho en la ilustracion va a la pestaña, y al reves;
 //   A8  con MCU_SIM y MCU_SIM_SRC (si no, se salta): la ventana entera contra
 //       el mcu-sim de verdad y placas/sondas_demo.xml -un reloj, un contador,
 //       el condensador del reset y un LED-, con las sondas pedidas desde la
@@ -48,6 +49,7 @@
 #include "analizador.h"
 #include "comun.h"
 #include "historia_ondas.h"
+#include "ilustracion.h"
 #include "ventana_principal.h"
 #include "visor_ondas.h"
 
@@ -339,6 +341,20 @@ int main(int argc, char** argv)
         comprueba(espera([&] { return an->historia().t_hasta() == 10 * US; }) &&
                       an->historia().valor(0, 6 * US).clase == CC_1,
                   "lo que llega en T_CAMBIOS se guarda en la pestaña");
+        // El boton derecho en la ilustracion (prueba_ilustracion I30): lo que
+        // elige va a la pestaña, y lo que se quita en la pestaña, a la ilustracion
+        auto* il = v.findChild<VistaIlustracion*>();
+        if (il) {
+            QMetaObject::invokeMethod(il, "alterna_sonda", Q_ARG(QString, "B1.pulsado"), Q_ARG(bool, true));
+            QMetaObject::invokeMethod(il, "alterna_sonda", Q_ARG(QString, "PD12"), Q_ARG(bool, false));
+        }
+        VistaPlaca* vp = il ? il->vista(QString()) : nullptr;
+        comprueba(il && an->sondas() == QStringList({"LD4.encendido", "B1.pulsado"}) && vp &&
+                      vp->sondas() == an->sondas(),
+                  "lo elegido y lo quitado con el boton derecho en la ilustracion va a la pestaña, "
+                  "y la ilustracion sabe cuales son");
+        an->anade("PD13");
+        comprueba(vp && vp->sondas().contains("PD13"), "y lo que se añade en la pestaña, a la ilustracion");
         auto* tabs = v.findChild<QTabWidget*>("abajo");
         bool hay = false;
         for (int i = 0; tabs && i < tabs->count(); ++i) hay = hay || tabs->widget(i) == an;

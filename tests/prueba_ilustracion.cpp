@@ -3518,5 +3518,100 @@ int main(int argc, char** argv)
                   "con hilos de nivel en el dibujo: la leyenda de los colores " + e2.toStdString());
     }
 
+    // -------------------------------------------------------------------------
+    std::printf("I30 El boton derecho elige y quita sondas del analizador\n");
+    {
+        // La placa de los mandos, con la patilla anodo del LED dibujada aparte
+        const char* DIBUJO_SONDAS =
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 25\">\n"
+            "  <rect x=\"0\" y=\"0\" width=\"100\" height=\"25\" fill=\"#dddddd\"/>\n"
+            "  <rect id=\"B1\"  x=\"5\"  y=\"5\" width=\"12\" height=\"12\" fill=\"#3050c0\"/>\n"
+            "  <rect id=\"SW\"  x=\"25\" y=\"5\" width=\"12\" height=\"12\" fill=\"#30a030\"/>\n"
+            "  <circle id=\"LD\" cx=\"90\" cy=\"11\" r=\"5\" fill=\"#ff0000\"/>\n"
+            "  <rect id=\"LD.anodo\" x=\"60\" y=\"18\" width=\"4\" height=\"4\" fill=\"#c0c0c0\"/>\n"
+            "</svg>\n";
+        const PlacaGui p = placa_de(PLACA_MANDOS, CATALOGO_MANDOS);
+        VistaIlustracion il(p);
+        QString e;
+        comprueba(il.pon_dibujo(QString(), DIBUJO_SONDAS, p.tabla_de(QString()), e), "el dibujo " + e.toStdString());
+        VistaPlaca* v = il.vista(QString());
+        if (!v) return resultado();
+        il.resize(900, 300);
+        il.show();
+        espera([] { return false; }, 50);
+        QStringList elegidas;
+        QObject::connect(&il, &VistaIlustracion::alterna_sonda, [&](const QString& t, bool si) {
+            if (si) elegidas << t;
+            else elegidas.removeAll(t);
+        });
+        const QPoint ld = v->donde(4), b1 = v->donde(0);
+        const QPoint pin = v->mapFromScene(v->caja_de(QStringLiteral("LD.anodo")).center());
+        const QPoint nada = v->mapFromScene(v->caja_de(QStringLiteral("SW")).bottomRight() +
+                                            QPointF(4, 4));
+        comprueba(v->sondas_en(ld) == QStringList{"LD.encendido"} &&
+                      v->sondas_en(b1) == QStringList{"B1.pulsado"} &&
+                      v->sondas_en(pin) == QStringList{"PA4"} && v->sondas_en(nada).isEmpty(),
+                  "en cada punto, sus sondas: lo que deja ver LD, lo de B1, el nodo PA4 de la "
+                  "patilla anodo dibujada, y nada en el fondo");
+        auto abre = [&](const QPoint& q) {
+            QContextMenuEvent ce(QContextMenuEvent::Mouse, q, v->viewport()->mapToGlobal(q));
+            QCoreApplication::sendEvent(v->viewport(), &ce);
+            return v->menu_abierto();
+        };
+        auto accion = [](QMenu* m, const QString& t) -> QAction* {
+            for (QAction* a : m ? m->actions() : QList<QAction*>())
+                if (a->objectName() == "sonda:" + t) return a;
+            return nullptr;
+        };
+        auto pulsa = [](QMenu* m, QAction* a) {
+            const QPoint c = m->actionGeometry(a).center();
+            QMouseEvent pr(QEvent::MouseButtonPress, QPointF(c), QPointF(m->mapToGlobal(c)), Qt::LeftButton,
+                           Qt::LeftButton, Qt::NoModifier);
+            QMouseEvent su(QEvent::MouseButtonRelease, QPointF(c), QPointF(m->mapToGlobal(c)),
+                           Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(m, &pr);
+            QCoreApplication::sendEvent(m, &su);
+        };
+        QMenu* m = abre(ld);
+        QAction* a = accion(m, "LD.encendido");
+        comprueba(m && m->objectName() == "menu:sondas" && a && a->isCheckable() && !a->isChecked(),
+                  "con el boton derecho sobre el LED, sin mandos: un menu con su sonda, sin tick");
+        espera([] { return false; }, 30);
+        if (m && a) pulsa(m, a);
+        comprueba(a && a->isChecked() && elegidas == QStringList{"LD.encendido"} && v->menu_abierto() == m &&
+                      m->isVisible(),
+                  "un clic la elige: el tick a su izquierda, y el menu sigue abierto para verlo");
+        if (m && a) pulsa(m, a);
+        comprueba(a && !a->isChecked() && elegidas.isEmpty() && m->isVisible(),
+                  "otro clic la quita: sin tick");
+        if (m && a) pulsa(m, a);
+        if (m) m->close();
+        QMenu* m2 = abre(ld);
+        QAction* a2 = accion(m2, "LD.encendido");
+        comprueba(a2 && a2->isChecked(), "elegida, al volver a abrir el menu sigue con su tick");
+        if (m2) m2->close();
+        QMenu* m3 = abre(b1);
+        bool mandos = false;
+        for (QAction* x : m3 ? m3->actions() : QList<QAction*>()) mandos = mandos || x->objectName() == "mando:0:0";
+        comprueba(m3 && m3->objectName() == "menu:0" && mandos && accion(m3, "B1.pulsado") &&
+                      !accion(m3, "B1.pulsado")->isChecked(),
+                  "sobre el boton: sus mandos, y detras su sonda");
+        if (m3 && qEnvironmentVariableIsSet("MCU_SIM_GUI_CAPTURAS")) {
+            // Con MCU_SIM_GUI_CAPTURAS=dir, el menu con una sonda elegida, en un PNG
+            pulsa(m3, accion(m3, "B1.pulsado"));
+            m3->grab().save(qEnvironmentVariable("MCU_SIM_GUI_CAPTURAS") + "/menu_sondas.png");
+            pulsa(m3, accion(m3, "B1.pulsado"));
+        }
+        if (m3) m3->close();
+        il.pon_sondas({"PA4"});
+        QMenu* m4 = abre(pin);
+        comprueba(accion(m4, "PA4") && accion(m4, "PA4")->isChecked() && v->sondas() == QStringList{"PA4"},
+                  "las elegidas las dice la ventana: PA4, con su tick sobre la patilla");
+        if (m4) m4->close();
+        QContextMenuEvent ce(QContextMenuEvent::Mouse, nada, v->viewport()->mapToGlobal(nada));
+        QCoreApplication::sendEvent(v->viewport(), &ce);
+        comprueba(!v->menu_abierto() || !v->menu_abierto()->isVisible(), "en el fondo, ningun menu");
+    }
+
     return resultado();
 }

@@ -152,6 +152,7 @@ void VentanaPrincipal::construye()
     connect(analizador_, &Analizador::pide_captura, this, &VentanaPrincipal::pide_captura);
     connect(analizador_, &Analizador::cambian_sondas, this,
             [this](const QStringList& l, bool completa) {
+                if (ilus_) ilus_->pon_sondas(l);
                 const QString clave = VistaIlustracion::clave_disposicion(ses_.placa());
                 if (ses_.placa().nombre.isEmpty()) return;
                 cfg_.sondas.insert(clave, QJsonArray::fromStringList(l));
@@ -571,6 +572,7 @@ void VentanaPrincipal::pon_placa()
         for (const QJsonValue& x : g.toArray()) l << x.toString();
         analizador_->pon_sondas(l);
         analizador_->pon_completa(cfg_.captura_completa);
+        if (ilus_) ilus_->pon_sondas(l);
     }
     const auto& h = ses_.hola();
     QString fw = h.value(QStringLiteral("firmware"));
@@ -672,6 +674,12 @@ void VentanaPrincipal::pon_placa()
             [this](const QString& id) { elige_dibujo(id); });
     // Las órdenes del dibujo salen por el mismo sitio que las del panel
     connect(ilus_, &VistaIlustracion::orden, this, &VentanaPrincipal::ordena);
+    // El botón derecho en la ilustración elige y quita sondas del analizador
+    ilus_->pon_sondas(analizador_->sondas());
+    connect(ilus_, &VistaIlustracion::alterna_sonda, this, [this](const QString& t, bool si) {
+        if (si) analizador_->anade(t);
+        else analizador_->quita(t);
+    });
     ilus_->pon_editable(editable_);
     act_dibujo_->setEnabled(editable_);
     act_ver_ilus_->setEnabled(true);
