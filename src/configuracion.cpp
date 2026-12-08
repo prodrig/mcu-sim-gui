@@ -86,6 +86,10 @@ bool Configuracion::lee(const QString& ruta, Configuracion& c, QString& error)
     c.color_recibido = se.value(QStringLiteral("color_recibido")).toString(c.color_recibido);
     c.disposiciones = r.value(QStringLiteral("ilustracion")).toObject()
                           .value(QStringLiteral("disposiciones")).toObject();
+    const QJsonObject an = r.value(QStringLiteral("analizador")).toObject();
+    c.sondas = an.value(QStringLiteral("sondas")).toObject();
+    c.captura_completa = an.value(QStringLiteral("completa")).toBool(false);
+    c.analizador_mb = qBound(1, an.value(QStringLiteral("mb")).toInt(c.analizador_mb), 4096);
     return true;
 }
 
@@ -127,6 +131,9 @@ bool Configuracion::guarda(QString& error) const
     pon(QStringLiteral("serie"), QStringLiteral("color_enviado"), color_enviado);
     pon(QStringLiteral("serie"), QStringLiteral("color_recibido"), color_recibido);
     pon(QStringLiteral("ilustracion"), QStringLiteral("disposiciones"), disposiciones);
+    pon(QStringLiteral("analizador"), QStringLiteral("sondas"), sondas);
+    pon(QStringLiteral("analizador"), QStringLiteral("completa"), captura_completa);
+    pon(QStringLiteral("analizador"), QStringLiteral("mb"), analizador_mb);
     QDir().mkpath(QFileInfo(ruta).absolutePath());
     QSaveFile f(ruta);
     if (!f.open(QIODevice::WriteOnly)) {

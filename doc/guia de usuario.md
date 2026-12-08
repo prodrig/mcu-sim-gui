@@ -289,6 +289,45 @@ lo que necesita dentro. `mcu-sim-gui --comprueba-3d` dice si se puede cargar
 y de dónde saca sus módulos de QML: es lo primero que mirar si la ventana 3D
 dice que no puede cargar su escena.
 
+### 4.5 El analizador lógico
+
+La pestaña **«Analizador»**, abajo junto a *Avisos* y *mcu-sim*, enseña **cada
+cambio** de unas señales elegidas, en su instante exacto —no una muestra por
+fotograma, como el panel—: para ver un protocolo, medir un PWM o un rebote.
+
+![La pestaña «Analizador» con placas/sondas_demo.xml: un reloj de 100 kHz, el contador que lo divide, el reset que se descarga a escalones y la tensión del condensador, que llega como su curva](img/analizador.png)
+
+**Las sondas** se escriben arriba, como la `--sonda` de `mcu-sim`, y el
+autocompletado ofrece las de la placa:
+* un **nodo**: `PA5`, o `N/u0.PA5` en un sistema; digital por omisión, con el
+  umbral a 1,65 V;
+* lo que deja ver una **pieza**: `LD1.encendido`, `C1.tension`;
+* detrás, si se quiere, `:digital` o `:analogica`, y el umbral de una digital
+  —`PA5:digital:2.5`— o la **banda muerta** de una analógica, lo que se mueve
+  menos no se manda —`C1.tension:analogica:0.01`—.
+
+**«Añadir»** y **«Quitar»** (la elegida en las ondas, con un clic en su
+nombre). La lista se recuerda por placa. **Antes de arrancar se piden solas**,
+y graban desde el primer instante; con la simulación en marcha, al pulsar
+**«Capturar»** —lo de antes se olvida—. El modo dice qué pasa si la ventana no
+da abasto: **con huecos**, el modelo tira lo que no cabe y el hueco sale rayado;
+**completa**, la simulación espera a la ventana.
+
+**Las ondas**: una digital, alta o baja, y la Z —un nodo al aire— en medio, en
+amarillo; donde hay más de un cambio por píxel, una barra llena. Una analógica,
+con su escala: la tensión de un condensador llega como su curva, no como sus
+escalones. Con el ratón:
+* la **rueda** acerca y aleja alrededor del puntero; **arrastrar** desplaza;
+* un **clic** pone el cursor **A**, y **Mayúsculas+clic** (o el botón derecho)
+  el **B**; cerca de un flanco, se pegan a él;
+* **«Ajustar»** enseña todo; con **«Seguir»**, lo último a la derecha.
+
+**Las medidas**, abajo: los cursores, Δt y 1/Δt, y de la sonda elegida —entre
+los cursores, o en lo que se ve— los flancos, el periodo, la frecuencia, el
+ciclo de trabajo y los pulsos más corto y más largo. **«Exportar VCD…»** lo
+guarda para GTKWave, Surfer o PulseView. Lo guardado ocupa como mucho 64 MB
+(`analizador.mb` en la configuración); pasado eso, se olvida lo más viejo.
+
 ## 5. Depurar con GDB o con STM32CubeIDE
 
 `mcu-sim` lleva dentro **un servidor de GDB**: el depurador se conecta a él

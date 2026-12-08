@@ -145,6 +145,8 @@ qt_add_library(sesion STATIC
     src/trama_serie.cpp
     src/escena3d.h
     src/escena3d.cpp
+    src/historia_ondas.h
+    src/historia_ondas.cpp
 )
 target_link_libraries(sesion PUBLIC transporte)
 
@@ -218,6 +220,10 @@ qt_add_library(pantalla STATIC
     src/ilustracion.cpp
     src/consola_serie.h
     src/consola_serie.cpp
+    src/visor_ondas.h
+    src/visor_ondas.cpp
+    src/analizador.h
+    src/analizador.cpp
 )
 target_link_libraries(pantalla PUBLIC sesion trazado Qt6::Widgets Qt6::Svg Qt6::SvgWidgets)
 
@@ -302,6 +308,7 @@ if(BUILD_TESTING)
     prueba(prueba_lanzamiento tests/prueba_lanzamiento.cpp pantalla)
     prueba(prueba_ilustracion tests/prueba_ilustracion.cpp pantalla)
     prueba(prueba_serie       tests/prueba_serie.cpp       pantalla)
+    prueba(prueba_analizador  tests/prueba_analizador.cpp  pantalla)
     prueba(prueba_vista3d tests/prueba_vista3d.cpp pantalla)
     prueba(prueba_biblioteca tests/prueba_biblioteca.cpp construccion)
     prueba(prueba_redes      tests/prueba_redes.cpp      construccion)
@@ -334,6 +341,8 @@ if(BUILD_TESTING)
     # pestaña sola, y la ventana con un modelo falso que anuncia un puente
     add_test(NAME serie COMMAND prueba_serie)
     set_tests_properties(serie PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_test(NAME analizador COMMAND prueba_analizador)
+    set_tests_properties(analizador PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # La vista 3D: sin Qt Quick 3D, o sin con qué dibujar, se salta el dibujo;
     # con MCU_SIM y MCU_SIM_SRC, además, la fresadora 3020 de verdad
     # mcu-sim-build: con MCU_SIM_SRC (la biblioteca y las placas de mcu-sim);

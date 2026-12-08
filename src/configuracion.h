@@ -13,6 +13,10 @@
 //   * el host y el puerto donde escucha la ventana, que son una PREFERENCIA:
 //     si el puerto está cogido se usa otro, sin decir nada;
 //   * el ritmo con el que arrancar y el periodo de las instantáneas;
+//   * las SONDAS del analizador lógico (fase C de
+//     doc/analisis_analizador_logico.md de mcu-sim), por placa o sistema, con
+//     la misma clave que las disposiciones: una lista de `--sonda`, en
+//     `analizador.sondas`, y si se captura completa, `analizador.completa`;
 //   * y LAS DISPOSICIONES de la ilustración (plan §36): dónde se ha puesto
 //     cada placa, girada y escalada, y el lienzo, por placa o sistema. La
 //     clave dice el sistema y sus placas (`VistaIlustracion::clave_disposicion`);
@@ -57,6 +61,11 @@ struct Configuracion {
     QString    color_recibido = QStringLiteral("#0000ff");
     // Plan §36: clave -> disposición, en `ilustracion.disposiciones`
     QJsonObject disposiciones;
+    // El analizador lógico: clave -> lista de sondas, en `analizador.sondas`
+    QJsonObject sondas;
+    bool        captura_completa = false;
+    // Lo que puede ocupar lo capturado en la ventana, en MB
+    int         analizador_mb = 64;
 
     // Lee `ruta`. Si no existe, la configuración por omisión con esa ruta —para
     // guardarla ahí— y true; false solo si existe y no se puede leer.

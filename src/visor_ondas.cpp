@@ -1,0 +1,297 @@
+#include "visor_ondas.h"
+
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <QWheelEvent>
+#include <cmath>
+
+namespace mcusim {
+
+using namespace proto;
+
+VisorOndas::VisorOndas(QWidget* padre) : QWidget(padre)
+{
+    setMinimumHeight(120);
+    setMouseTracking(false);
+    setFocusPolicy(Qt::ClickFocus);
+    setAttribute(Qt::WA_OpaquePaintEvent);
+}
+
+QString VisorOndas::tiempo(double t, int dec)
+{
+    const double a = std::fabs(t);
+    struct U { double f; const char* n; };
+    static const U us[] = {{1e12, "s"}, {1e9, "ms"}, {1e6, "µs"}, {1e3, "ns"}, {1, "ps"}};
+    for (const U& u : us)
+        if (a >= u.f || u.f == 1) {
+            QString s = QString::number(t / u.f, 'f', dec);
+            if (s.contains(QLatin1Char('.'))) {
+                while (s.endsWith(QLatin1Char('0'))) s.chop(1);
+                if (s.endsWith(QLatin1Char('.'))) s.chop(1);
+            }
+            return s + QLatin1Char(' ') + QString::fromUtf8(u.n);
+        }
+    return QString();
+}
+
+double VisorOndas::x_de(double t) const { return ANCHO_NOMBRES + (t - t0_) / ancho_ * ancho_ondas(); }
+double VisorOndas::t_de(double x) const { return t0_ + (x - ANCHO_NOMBRES) / ancho_ondas() * ancho_; }
+
+QRect VisorOndas::fila(int k) const
+{
+    int y = ALTO_EJE;
+    for (int j = 0; h_ && j < h_->n_sondas(); ++j) {
+        const int a = h_->analogica(j) ? ALTO_ANALOGICA : ALTO_DIGITAL;
+        if (j == k) return QRect(0, y, width(), a);
+        y += a;
+    }
+    return QRect();
+}
+
+int VisorOndas::fila_en(int y) const
+{
+    for (int j = 0; h_ && j < h_->n_sondas(); ++j)
+        if (fila(j).contains(QPoint(1, y))) return j;
+    return -1;
+}
+
+void VisorOndas::pon_vista(double t0, double t1)
+{
+    if (t1 <= t0) t1 = t0 + 1;
+    t0_ = t0;
+    ancho_ = std::max(t1 - t0, 10.0);   // 10 ps es lo más cerca
+    emit vista_cambiada();
+    update();
+}
+
+void VisorOndas::ajusta()
+{
+    if (!h_ || h_->t_hasta() <= h_->t_inicio()) return;
+    seguir_ = false;
+    const double a = double(h_->t_hasta() - h_->t_inicio());
+    pon_vista(double(h_->t_inicio()), double(h_->t_inicio()) + a * 1.02);
+}
+
+void VisorOndas::sigue()
+{
+    if (!h_) return;
+    const double fin = double(h_->t_hasta());
+    if (fin > t1() || fin < t0_) {
+        t0_ = std::max(double(h_->t_inicio()), fin - ancho_ * 0.98);
+        emit vista_cambiada();
+    }
+}
+
+void VisorOndas::actualiza()
+{
+    if (seguir_) sigue();
+    update();
+}
+
+void VisorOndas::zoom(double f, double tc)
+{
+    const double a = std::max(ancho_ * f, 10.0);
+    const double r = (tc - t0_) / ancho_;
+    pon_vista(tc - r * a, tc - r * a + a);
+}
+
+void VisorOndas::resizeEvent(QResizeEvent*) { update(); }
+
+void VisorOndas::wheelEvent(QWheelEvent* e)
+{
+    const double pasos = e->angleDelta().y() / 120.0;
+    if (pasos == 0) return;
+    seguir_ = false;
+    zoom(std::pow(0.8, pasos), t_de(e->position().x()));
+    e->accept();
+}
+
+double VisorOndas::pega(int k, double t) const
+{
+    if (!h_ || k < 0 || h_->analogica(k)) return t;
+    const double px = 6.0 / ancho_ondas() * ancho_;
+    const double d = h_->flanco(k, t, false), a = h_->flanco(k, t, true);
+    double mejor = t, dist = px;
+    if (d >= 0 && d - t <= dist) { mejor = d; dist = d - t; }
+    if (a >= 0 && t - a <= dist) mejor = a;
+    return mejor;
+}
+
+void VisorOndas::mousePressEvent(QMouseEvent* e)
+{
+    const int x = int(e->position().x()), y = int(e->position().y());
+    if (x < ANCHO_NOMBRES) {
+        const int k = fila_en(y);
+        if (k >= 0) elige(k);
+        return;
+    }
+    // Un clic pone un cursor; arrastrar, desplaza: se decide al soltar
+    pulsado_ = e->button();
+    mods_ = e->modifiers();
+    arrastra_ = false;
+    x_arrastre_ = x;
+    y_pulsado_ = y;
+    t0_arrastre_ = t0_;
+}
+
+void VisorOndas::mouseMoveEvent(QMouseEvent* e)
+{
+    if (pulsado_ == Qt::NoButton) return;
+    const double dx = e->position().x() - x_arrastre_;
+    if (!arrastra_ && std::fabs(dx) < 4) return;
+    arrastra_ = true;
+    seguir_ = false;
+    t0_ = t0_arrastre_ - dx / ancho_ondas() * ancho_;
+    emit vista_cambiada();
+    update();
+}
+
+void VisorOndas::mouseReleaseEvent(QMouseEvent*)
+{
+    const Qt::MouseButton b = pulsado_;
+    pulsado_ = Qt::NoButton;
+    if (arrastra_ || b == Qt::NoButton) { arrastra_ = false; return; }
+    const int k = fila_en(y_pulsado_);
+    const double t = pega(k, t_de(x_arrastre_));
+    if (b == Qt::RightButton || (b == Qt::LeftButton && (mods_ & Qt::ShiftModifier))) cb_ = t;
+    else if (b == Qt::LeftButton) ca_ = t;
+    else return;
+    if (k >= 0 && k != elegida_) elige(k);
+    emit cursores();
+    update();
+}
+
+// --- Pintar ------------------------------------------------------------------
+void VisorOndas::pinta_eje(QPainter& p)
+{
+    const QColor fondo = palette().color(QPalette::Window);
+    p.fillRect(0, 0, width(), ALTO_EJE, fondo.darker(105));
+    p.setPen(palette().color(QPalette::WindowText));
+    // Una marca cada 1, 2 o 5 por potencia de diez, unos 90 px como poco
+    const double minimo = ancho_ * 90.0 / ancho_ondas();
+    double paso = std::pow(10.0, std::floor(std::log10(minimo)));
+    for (double m : {1.0, 2.0, 5.0, 10.0})
+        if (paso * m >= minimo) { paso *= m; break; }
+    const double primero = std::ceil(t0_ / paso) * paso;
+    for (double t = primero; t <= t1(); t += paso) {
+        const double x = x_de(t);
+        p.drawLine(QPointF(x, ALTO_EJE - 6), QPointF(x, ALTO_EJE));
+        p.drawText(QPointF(x + 3, ALTO_EJE - 8), tiempo(t, 3));
+    }
+    p.drawLine(0, ALTO_EJE - 1, width(), ALTO_EJE - 1);
+}
+
+void VisorOndas::pinta_digital(QPainter& p, int k, const QRect& r)
+{
+    const double y1 = r.top() + 5, y0 = r.bottom() - 5, ym = (y0 + y1) / 2;
+    const int w = ancho_ondas();
+    const QColor verde(0, 150, 70), amarillo(200, 150, 0), denso(0, 150, 70, 120);
+    QPainterPath linea, z;
+    bool hay_ant = false;
+    double y_ant = 0;
+    for (int c = 0; c < w; ++c) {
+        const double x = ANCHO_NOMBRES + c;
+        const double ta = t_de(x), tb = t_de(x + 1);
+        const int ia = h_->indice(k, ta), ib = h_->indice(k, tb);
+        if (ib < 0) { hay_ant = false; continue; }
+        if (ib - ia > 1) {
+            // Más de un cambio en esta columna: una barra
+            p.fillRect(QRectF(x, y1, 1, y0 - y1), denso);
+            hay_ant = false;
+            continue;
+        }
+        const HistoriaOndas::Valor v = h_->valor(k, tb);
+        const double y = v.z() ? ym : (v.clase == CC_1 ? y1 : y0);
+        QPainterPath& camino = v.z() ? z : linea;
+        if (hay_ant && y != y_ant) linea.moveTo(x, y_ant), linea.lineTo(x, y);
+        camino.moveTo(x, y);
+        camino.lineTo(x + 1, y);
+        hay_ant = true;
+        y_ant = y;
+    }
+    p.setPen(QPen(verde, 1.5));
+    p.drawPath(linea);
+    p.setPen(QPen(amarillo, 1.5));
+    p.drawPath(z);
+}
+
+void VisorOndas::pinta_analogica(QPainter& p, int k, const QRect& r)
+{
+    double mn = 0, mx = 0;
+    if (!h_->extremos(k, t0_, t1(), mn, mx)) return;
+    if (mx - mn < 1e-12) { mn -= 0.5; mx += 0.5; }
+    const double m = (mx - mn) * 0.08;
+    mn -= m;
+    mx += m;
+    const double ya = r.top() + 4, yb = r.bottom() - 4;
+    auto y_de = [&](double v) { return yb - (v - mn) / (mx - mn) * (yb - ya); };
+    QPainterPath camino;
+    bool dentro = false;
+    const int w = ancho_ondas();
+    for (int c = 0; c <= w; ++c) {
+        const double x = ANCHO_NOMBRES + c;
+        const HistoriaOndas::Valor v = h_->valor(k, t_de(x));
+        if (!v.hay || v.z()) { dentro = false; continue; }
+        if (!dentro) camino.moveTo(x, y_de(v.v));
+        else camino.lineTo(x, y_de(v.v));
+        dentro = true;
+    }
+    p.setPen(QPen(QColor(30, 100, 200), 1.5));
+    p.drawPath(camino);
+    p.setPen(palette().color(QPalette::Mid));
+    p.drawText(QPointF(ANCHO_NOMBRES + 3, r.top() + 12), QString::number(mx - m, 'g', 4));
+    p.drawText(QPointF(ANCHO_NOMBRES + 3, r.bottom() - 3), QString::number(mn + m, 'g', 4));
+}
+
+void VisorOndas::paintEvent(QPaintEvent*)
+{
+    QPainter p(this);
+    p.fillRect(rect(), palette().color(QPalette::Base));
+    pinta_eje(p);
+    if (!h_) return;
+    p.setRenderHint(QPainter::Antialiasing, false);
+    // Los huecos, rayados
+    for (const HistoriaOndas::Hueco& hu : h_->huecos()) {
+        const double xa = std::max(double(ANCHO_NOMBRES), x_de(double(hu.desde)));
+        const double xb = std::min(double(width()), x_de(double(hu.hasta)));
+        if (xb > xa) p.fillRect(QRectF(xa, ALTO_EJE, xb - xa, height() - ALTO_EJE),
+                                QBrush(QColor(200, 60, 60, 90), Qt::BDiagPattern));
+    }
+    for (int k = 0; k < h_->n_sondas(); ++k) {
+        const QRect r = fila(k);
+        if (r.top() > height()) break;
+        if (k == elegida_) p.fillRect(QRect(0, r.top(), ANCHO_NOMBRES, r.height()),
+                                      palette().color(QPalette::Highlight).lighter(170));
+        p.setPen(palette().color(QPalette::Text));
+        p.drawText(QRect(6, r.top(), ANCHO_NOMBRES - 10, r.height()),
+                   Qt::AlignVCenter | Qt::AlignLeft, h_->nombre(k));
+        p.save();
+        p.setClipRect(QRect(ANCHO_NOMBRES, r.top(), ancho_ondas(), r.height()));
+        if (h_->analogica(k)) pinta_analogica(p, k, r);
+        else pinta_digital(p, k, r);
+        p.restore();
+        p.setPen(palette().color(QPalette::Midlight));
+        p.drawLine(0, r.bottom(), width(), r.bottom());
+    }
+    p.setPen(palette().color(QPalette::Mid));
+    p.drawLine(ANCHO_NOMBRES - 1, 0, ANCHO_NOMBRES - 1, height());
+    // Lo que aún no se sabe, más claro
+    const double xf = x_de(double(h_->t_hasta()));
+    if (xf < width()) p.fillRect(QRectF(std::max(xf, double(ANCHO_NOMBRES)), ALTO_EJE,
+                                        width() - xf, height() - ALTO_EJE), QColor(128, 128, 128, 30));
+    // Los cursores
+    auto cursor = [&](double t, const QColor& c, const QString& n) {
+        if (t < 0) return;
+        const double x = x_de(t);
+        if (x < ANCHO_NOMBRES || x > width()) return;
+        p.setPen(QPen(c, 1, Qt::DashLine));
+        p.drawLine(QPointF(x, ALTO_EJE), QPointF(x, height()));
+        p.setPen(c);
+        p.drawText(QPointF(x + 3, ALTO_EJE + 12), n);
+    };
+    cursor(ca_, QColor(30, 90, 220), QStringLiteral("A"));
+    cursor(cb_, QColor(210, 40, 40), QStringLiteral("B"));
+}
+
+} // namespace mcusim

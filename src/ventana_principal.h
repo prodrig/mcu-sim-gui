@@ -92,6 +92,11 @@
 // está mirando sale con el nombre en azul. El panel y las pestañas se
 // reparten la altura con un separador que se arrastra.
 //
+// Y la pestaña «Analizador» (fase C de doc/analisis_analizador_logico.md de
+// mcu-sim, `analizador.h`): las sondas que se piden al modelo -solas antes de
+// arrancar, para grabar desde t = 0-, las ondas de lo que llega en T_CAMBIOS,
+// los cursores y las medidas. La lista de sondas se recuerda por placa.
+//
 // Lanzarlo desde una consola con `--gui` sigue valiendo: la ventana no
 // distingue quién lanzó al modelo que se le conecta.
 // =============================================================================
@@ -100,6 +105,7 @@
 
 #include <QMainWindow>
 
+#include "analizador.h"
 #include "argumentos.h"
 #include "consola_serie.h"
 #include "configuracion.h"
@@ -176,6 +182,10 @@ public:
 
     // Las pestañas de los puentes serie en memoria, en el orden del catálogo
     const QVector<ConsolaSerie*>& series() const { return series_; }
+    // La del analizador lógico (fase C)
+    Analizador* analizador() const { return analizador_; }
+    // Pide al modelo esas sondas (T_CAPTURA) y empieza a guardar lo que llegue
+    void pide_captura(const QStringList& sondas, bool completa);
 
 private:
     void espera_modelo();
@@ -254,6 +264,8 @@ private:
     QListWidget*  avisos_    = nullptr;
     QVector<ConsolaSerie*> series_;
     QSplitter*    corte_     = nullptr;    // el panel arriba, las pestañas abajo
+    Analizador*   analizador_ = nullptr;
+    quint32       captura_   = 0;          // el id del último T_CAPTURA
 };
 
 } // namespace mcusim

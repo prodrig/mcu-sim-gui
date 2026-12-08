@@ -76,5 +76,17 @@
       "el XML del sistema; y despues de 'Guardar en el XML', se borra: ya esta alli."
     ],
     "disposiciones": {}
+  },
+
+  "analizador": {
+    "_comentario": [
+      "La pestana Analizador: las sondas de cada placa o sistema (con la misma",
+      "clave que las disposiciones), como la --sonda de mcu-sim; si se captura",
+      "completa (la simulacion espera a la ventana) o con huecos; y lo que puede",
+      "ocupar lo capturado, en MB. La ventana lo escribe sola."
+    ],
+    "sondas": {},
+    "completa": false,
+    "mb": 64
   }
 }

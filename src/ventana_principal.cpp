@@ -1,5 +1,7 @@
 #include "ventana_principal.h"
 
+#include <QJsonArray>
+
 #include <QAction>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -142,6 +144,21 @@ void VentanaPrincipal::construye()
     consola_->setFont(QFont(QStringLiteral("monospace")));
     abajo_->addTab(avisos_, tr("Avisos"));
     abajo_->addTab(consola_, tr("mcu-sim"));
+    // El analizador lógico (fase C de doc/analisis_analizador_logico.md de
+    // mcu-sim): sus sondas, sus ondas y sus medidas
+    analizador_ = new Analizador(abajo_);
+    analizador_->pon_presupuesto_mb(cfg_.analizador_mb);
+    abajo_->addTab(analizador_, tr("Analizador"));
+    connect(analizador_, &Analizador::pide_captura, this, &VentanaPrincipal::pide_captura);
+    connect(analizador_, &Analizador::cambian_sondas, this,
+            [this](const QStringList& l, bool completa) {
+                const QString clave = VistaIlustracion::clave_disposicion(ses_.placa());
+                if (ses_.placa().nombre.isEmpty()) return;
+                cfg_.sondas.insert(clave, QJsonArray::fromStringList(l));
+                cfg_.captura_completa = completa;
+                QString e;
+                if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+            });
     corte->addWidget(abajo_);
     corte->setStretchFactor(0, 3);
     corte->setStretchFactor(1, 1);
@@ -274,6 +291,10 @@ void VentanaPrincipal::construye()
         // Antes de arrancar: asi la secuencia se repite al picosegundo
         suscribe();
         pon_controles();
+        // Las sondas del analizador, antes de arrancar: graban desde t = 0
+        analizador_->pon_modelo(true);
+        if (!analizador_->sondas().isEmpty())
+            pide_captura(analizador_->sondas(), analizador_->completa());
         // Lo que se toque desde ya se aplica en t = 0 (doc/protocolo.md §5)
         if (panel_) panel_->activa_mandos(true);
         if (ilus_) ilus_->activa_mandos(true);
@@ -299,7 +320,9 @@ void VentanaPrincipal::construye()
         pon_relojes(t, p, d);
         pon_controles();
     });
+    connect(&ses_, &Sesion::cambios, analizador_, &Analizador::llegan);
     connect(&ses_, &Sesion::desconectado, this, [this](const QString& m) {
+        analizador_->pon_modelo(false);
         pon_controles();
         apaga_mandos();
         if (!m.isEmpty())
@@ -529,6 +552,26 @@ void VentanaPrincipal::espera_modelo()
 void VentanaPrincipal::pon_placa()
 {
     const PlacaGui& p = ses_.placa();
+    {
+        // El analizador: lo que se puede sondear y lo que se sondeó la última vez
+        QStringList c;
+        for (const PiezaGui& pz : p.piezas) {
+            for (const ObservableGui& o : pz.observables) c << pz.id + QLatin1Char('.') + o.nombre;
+            for (const PatillaGui& pt : pz.patillas) {
+                if (pt.nodo.isEmpty()) continue;
+                const QString n = pz.placa.isEmpty() || pt.nodo.contains(QLatin1Char('/'))
+                                      ? pt.nodo : pz.placa + QLatin1Char('/') + pt.nodo;
+                if (!c.contains(n)) c << n;
+            }
+        }
+        c.sort();
+        analizador_->pon_candidatos(c);
+        const QJsonValue g = cfg_.sondas.value(VistaIlustracion::clave_disposicion(p));
+        QStringList l;
+        for (const QJsonValue& x : g.toArray()) l << x.toString();
+        analizador_->pon_sondas(l);
+        analizador_->pon_completa(cfg_.captura_completa);
+    }
     const auto& h = ses_.hola();
     QString fw = h.value(QStringLiteral("firmware"));
     if (fw.isEmpty()) fw = tr("sin firmware");
@@ -985,7 +1028,8 @@ void VentanaPrincipal::pon_series()
             QString e;
             if (!cfg_.ruta.isEmpty() && !cfg_.guarda(e)) statusBar()->showMessage(e);
         });
-        const int i = abajo_->addTab(c, pz.id);
+        // Detrás de las de antes y delante del «Analizador», que va al final
+        const int i = abajo_->insertTab(abajo_->indexOf(analizador_), c, pz.id);
         abajo_->setTabToolTip(i, tr("Puente serie %1 en memoria, %2: lo que manda el MCU, y "
                                     "para mandarle").arg(pz.id, pz.serie_formato));
         series_.push_back(c);
@@ -1012,8 +1056,19 @@ void VentanaPrincipal::llega_serie(quint16 pieza, const QByteArray& b)
     }
 }
 
+void VentanaPrincipal::pide_captura(const QStringList& sondas, bool completa)
+{
+    const quint32 id = ++captura_;
+    if (!ses_.captura(id, sondas, completa ? proto::CAP_COMPLETA : proto::CAP_HUECOS)) {
+        statusBar()->showMessage(tr("sin un modelo que escuche, no hay a quien pedir las sondas"));
+        return;
+    }
+    analizador_->empieza(id);
+}
+
 void VentanaPrincipal::termina(quint32 motivo, qint32 codigo, quint64 t_sim_ns)
 {
+    analizador_->pon_modelo(false);
     pon_controles();
     apaga_mandos();
     const QString por =

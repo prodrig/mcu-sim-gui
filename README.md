@@ -37,7 +37,11 @@ La **contraparte de visualización gráfica de
 > simulación esperando a la ventana— y `Sesion` lo entrega en `cambios()`
 > (`doc/protocolo.md` §4.1 y §4.2). Desde la **fase B2**, una analógica llega
 > en tramos: la exponencial de un condensador una vez, no una muestra por
-> microsegundo, y lo que no tiene ley en rectas. El visor de ondas es la fase C.
+> microsegundo, y lo que no tiene ley en rectas. Y desde la **fase C**, la
+> pestaña **«Analizador»**: las sondas —con autocompletado, recordadas por
+> placa y pedidas solas antes de arrancar—, las ondas digitales y analógicas
+> con su eje, zoom y dos cursores, las medidas (periodo, frecuencia, ciclo de
+> trabajo, pulsos) y «Exportar VCD…» (`doc/guia de usuario.md` §4.5).
 
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.

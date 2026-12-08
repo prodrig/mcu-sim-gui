@@ -35,7 +35,10 @@
 // observables de unidad `nivel`, un hilo en su dibujo por cada uno, y la NAND
 // en las muestras. Y G13, desde la fase B de su analizador lógico: las
 // sondas de `placas/sondas_demo.xml` pedidas con T_CAPTURA, y en T_CAMBIOS
-// cada flanco del reloj de 100 kHz y del contador, en su picosegundo.
+// cada flanco del reloj de 100 kHz y del contador, en su picosegundo. Y
+// G14, la fase C: lo mismo guardado en una `HistoriaOndas`, medido -100 kHz
+// al 50 %- y exportado a VCD, que dice lo mismo que el `--vcd` de mcu-sim en
+// la misma ejecución.
 //
 // Necesita un `mcu-sim` compilado y su árbol de fuentes, porque las placas y
 // los firmwares están allí. Se le dicen con dos variables de entorno:
@@ -55,7 +58,11 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QFile>
+#include <QTemporaryDir>
+
 #include "comun.h"
+#include "historia_ondas.h"
 #include "sesion.h"
 
 using namespace mcusim;
@@ -1010,5 +1017,67 @@ int main(int argc, char** argv)
         comprueba(acabo && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
                   "y mcu-sim termina con codigo 0");
     }
+    // -------------------------------------------------------------------------
+    std::printf("G14 Lo capturado, guardado, medido y exportado a VCD\n");
+    {
+        Sesion s;
+        s.escucha(QHostAddress::LocalHost, 0);
+        int listos = 0, fines = 0;
+        HistoriaOndas h;
+        QObject::connect(&s, &Sesion::listo, [&] { ++listos; });
+        QObject::connect(&s, &Sesion::fin, [&](quint32, qint32, quint64) { ++fines; });
+        QObject::connect(&s, &Sesion::cambios, [&](quint32 c, quint64 t0, quint64 t1, quint64 h0,
+                                                   quint64 h1, const std::vector<Cambio>& r) {
+            h.anade(c, t0, t1, h0, h1, r);
+        });
+        QTemporaryDir d;
+        const QString suyo = d.filePath("mcu-sim.vcd"), mio = d.filePath("ventana.vcd");
+        QProcess p;
+        p.setWorkingDirectory(src);
+        p.start(sim, {"placas/sondas_demo.xml", "--ms=2", "--vcd", suyo, "--sonda", "ck", "--sonda", "qa",
+                      "--sonda", "qd", "--gui", QStringLiteral("127.0.0.1:%1").arg(s.puerto())});
+        comprueba(espera([&] { return listos == 1; }, 20000), "saluda");
+        const QStringList sondas{"ck", "qa", "qd"};
+        h.empieza(14, sondas);
+        comprueba(s.captura(14, sondas) && s.arranca(RIT_LIBRE) && espera([&] { return fines == 1; }, 30000),
+                  "captura ck, qa y qd durante 2 ms");
+        p.waitForFinished(30000);
+        const HistoriaOndas::Medidas mck = h.mide(0, 0, 2e9), mqa = h.mide(1, 0, 2e9);
+        comprueba(std::fabs(mck.periodo_ps - 1e7) < 1 && std::fabs(mck.frecuencia_hz - 1e5) < 1e-3 &&
+                      std::fabs(mck.ciclo - 0.5) < 1e-9,
+                  QString("ck: periodo %1 ps, %2 Hz, ciclo %3").arg(mck.periodo_ps).arg(mck.frecuencia_hz)
+                      .arg(mck.ciclo).toUtf8().constData());
+        comprueba(std::fabs(mqa.periodo_ps - 2e7) < 1 && mqa.subidas * 2 >= mck.subidas - 2,
+                  "qa: periodo 20 us, la mitad de subidas");
+        QString e;
+        comprueba(h.exporta_vcd(mio, &e), "exportado a VCD");
+        // Los cambios de cada variable, por su nombre, de los dos VCD
+        auto lee = [](const QString& f) {
+            QHash<QString, QString> nombre;
+            QHash<QString, QVector<QPair<quint64, QString>>> o;
+            QFile fh(f);
+            if (!fh.open(QIODevice::ReadOnly)) return o;
+            quint64 t = 0;
+            for (const QByteArray& lb : fh.readAll().split('\n')) {
+                const QString l = QString::fromUtf8(lb).trimmed();
+                if (l.startsWith("$var")) {
+                    const QStringList x = l.split(' ', Qt::SkipEmptyParts);
+                    if (x.size() >= 5) nombre.insert(x[3], x[4]);
+                } else if (l.startsWith('#')) t = l.mid(1).toULongLong();
+                else if (!l.isEmpty() && QString("01zxZX").contains(l[0]) && nombre.contains(l.mid(1))) {
+                    auto& v = o[nombre.value(l.mid(1))];
+                    const QString x = l.left(1).toLower();
+                    if (v.isEmpty() || v.last().second != x) v.push_back({t, x});
+                }
+            }
+            return o;
+        };
+        const auto a = lee(suyo), b = lee(mio);
+        for (const QString& n : sondas)
+            comprueba(!a.value(n).isEmpty() && a.value(n) == b.value(n),
+                      QString("%1: los %2 cambios del VCD de la ventana son los del de mcu-sim (%3)")
+                          .arg(n).arg(b.value(n).size()).arg(a.value(n).size()).toUtf8().constData());
+    }
+
     return resultado();
 }

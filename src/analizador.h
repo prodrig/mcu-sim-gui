@@ -1,0 +1,100 @@
+// =============================================================================
+// analizador.h — La pestaña «Analizador»: qué sondas, y sus ondas
+//
+// Fase C de doc/analisis_analizador_logico.md (mcu-sim): el analizador lógico
+// en la ventana. Va abajo, en una pestaña junto a «Avisos» y «mcu-sim»:
+//
+//   * ARRIBA, las sondas: se escriben como la `--sonda` de mcu-sim -`PA5`,
+//     `N/u0.PA5`, `LD1.encendido`, `clr:analogica:0.01`-, con un
+//     autocompletado de los nodos y los observables de la placa; «Añadir» y
+//     «Quitar» (la elegida en el visor). El modo -con huecos o completa- y
+//     «Capturar», que las pide al modelo: antes de arrancar se piden solas
+//     con T_LISTO, y graban desde t = 0; en marcha, al pulsarlo. La lista se
+//     recuerda por placa (`Configuracion::sondas`);
+//   * EN MEDIO, el visor (`visor_ondas.h`), con «Ajustar», «Seguir» y
+//     «Exportar VCD…»;
+//   * ABAJO, las medidas: los dos cursores y lo que hay entre ellos -Δt y
+//     1/Δt-, y de la sonda elegida, entre los cursores o en lo que se ve, los
+//     flancos, el periodo, la frecuencia, el ciclo de trabajo y los pulsos.
+//
+// No habla con el modelo: pide (`pide_captura`) y la ventana manda; le llega
+// lo de `Sesion::cambios()` por `llegan()`.
+// =============================================================================
+#ifndef MCU_SIM_GUI_ANALIZADOR_H
+#define MCU_SIM_GUI_ANALIZADOR_H
+
+#include <QWidget>
+
+#include "historia_ondas.h"
+#include "visor_ondas.h"
+
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QStringListModel;
+
+namespace mcusim {
+
+class Analizador : public QWidget {
+    Q_OBJECT
+public:
+    explicit Analizador(QWidget* padre = nullptr);
+
+    // Las que se piden; cambiarlas no las pide (eso es `capturar`)
+    QStringList sondas() const { return sondas_; }
+    void        pon_sondas(const QStringList& s);
+    bool        anade(const QString& sonda);    // false si está vacía o repetida
+    void        quita(int k);
+    bool        completa() const;
+    void        pon_completa(bool si);
+    // Lo que el autocompletado ofrece: los nodos y los observables
+    void        pon_candidatos(const QStringList& c);
+    QStringList candidatos() const { return candidatos_; }
+    // Lo que puede ocupar lo guardado, en MB
+    void        pon_presupuesto_mb(int mb) { h_.pon_presupuesto(std::size_t(mb) << 20); }
+
+    // Una captura empieza con este id: lo de antes se olvida
+    void empieza(quint32 id);
+    // Un T_CAMBIOS
+    void llegan(quint32 captura, quint64 t_desde, quint64 t_hasta, quint64 hueco_desde,
+                quint64 hueco_hasta, const std::vector<proto::Cambio>& regs);
+
+    const HistoriaOndas& historia() const { return h_; }
+    VisorOndas*          visor() const { return visor_; }
+    // El texto de las medidas, el de abajo
+    QString              medidas() const;
+    // Habilita «Capturar» (con un modelo que escucha)
+    void                 pon_modelo(bool si);
+    bool                 exporta(const QString& ruta, QString* error = nullptr) const
+    {
+        return h_.exporta_vcd(ruta, error);
+    }
+
+signals:
+    // Que la ventana mande T_CAPTURA con estas sondas
+    void pide_captura(const QStringList& sondas, bool completa);
+    // La lista ha cambiado: para recordarla
+    void cambian_sondas(const QStringList& sondas, bool completa);
+
+private:
+    void pinta_lista();
+    void pon_medidas();
+    void exporta_con_dialogo();
+
+    HistoriaOndas h_;
+    QStringList   sondas_, candidatos_;
+    VisorOndas*   visor_ = nullptr;
+    QLineEdit*    entrada_ = nullptr;
+    QComboBox*    modo_ = nullptr;
+    QPushButton*  capturar_ = nullptr;
+    QCheckBox*    seguir_ = nullptr;
+    QLabel*       lista_ = nullptr;
+    QLabel*       medidas_ = nullptr;
+    QStringListModel* modelo_completa_ = nullptr;
+};
+
+} // namespace mcusim
+
+#endif // MCU_SIM_GUI_ANALIZADOR_H
