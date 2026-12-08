@@ -316,8 +316,11 @@ menú sigue abierto para verlo, y se cierra con Esc o con un clic fuera. Lo
 que se elige ahí sale en la pestaña, y lo que se quita en la pestaña, sin tick
 en el menú.
 
-![El menú del botón derecho sobre un botón: sus mandos y, debajo, su sonda elegida con el tick](img/menu_sondas.png) La lista se recuerda por placa. **Antes de arrancar se piden solas**,
-y graban desde el primer instante; con la simulación en marcha, al pulsar
+![El menú del botón derecho sobre un botón: sus mandos y, debajo, su sonda elegida con el tick](img/menu_sondas.png)
+
+La lista se recuerda por placa, en la configuración de la ventana
+(`analizador.sondas`), no en el XML de la placa; el disparo no se guarda.
+**Antes de arrancar se piden solas**, y graban desde el primer instante; con la simulación en marcha, al pulsar
 **«Capturar»** —lo de antes se olvida—. El modo dice qué pasa si la ventana no
 da abasto: **con huecos**, el modelo tira lo que no cabe y el hueco sale rayado;
 **completa**, la simulación espera a la ventana.
@@ -343,6 +346,18 @@ cumple, marcado con una **línea naranja** y una **T** en el eje:
   digital, alta o baja); si ya lo está, dispara enseguida;
 * **Patrón**: varias digitales a la vez, `ck=1 rst=0 dir=X` —X, o no
   nombrarla, es que no importa—; dispara cuando empieza a cumplirse.
+
+El **retardo** (**dly**), en el campo de al lado: el disparo se hace
+efectivo ese tiempo después de cumplirse la condición —`1ms`, `250us`,
+`40ns`; vacío o `0`, enseguida—. En un patrón también se puede escribir
+dentro: `rst=1 dly=1ms` dispara 1 ms después de que `rst` llegue a 1, y ese
+dly manda sobre el del campo. La vista se pone alrededor del disparo
+efectivo; la condición sale con una línea naranja **a trazos**, unida al
+disparo abajo con lo que dura el retardo, y lo que se cumpla entre medias no
+cuenta como otra condición. Si lo capturado aún no llega al final del
+retardo, espera.
+
+![El patrón rst=1 con dly=1ms: la condición en 2 ms y el disparo en 3 ms](img/analizador_dly.png)
 
 El **modo**: **único**, el primer disparo después de armarlo, y se para;
 **normal**, cada adquisición completa —el disparo y lo de después hasta llenar

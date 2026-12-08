@@ -24,7 +24,10 @@
 //     simulado sin disparo, enseña lo último, como sin disparo.
 //
 // Con la POSICIÓN: qué parte de la vista va antes del disparo (la mitad, por
-// omisión). Sin Qt Widgets: va en la biblioteca `sesion`, con HistoriaOndas.
+// omisión). Y con un RETARDO (`dly`): el disparo se hace efectivo ese tiempo
+// después de cumplirse la condición -`rst=1 dly=1ms`, 1 ms después de que
+// rst llegue a 1-; la vista se pone alrededor del instante efectivo, y lo
+// que pase entre medias no cuenta como otra condición. Sin Qt Widgets: va en la biblioteca `sesion`, con HistoriaOndas.
 // =============================================================================
 #ifndef MCU_SIM_GUI_DISPARO_H
 #define MCU_SIM_GUI_DISPARO_H
@@ -46,12 +49,18 @@ struct Disparo {
     QString sonda;                  // como se pidió o su nombre: «ck», «C1.tension»
     double  nivel = 1.65;           // el de una analógica
     QVector<QPair<QString, int>> patron;   // las que importan: 0 o 1
+    double  retardo_ps = 0;         // dly: de la condición al disparo efectivo
 
-    // «ck=1 rst=0 dir=X»: separado por espacios o comas; X, o no decirla, es
-    // que no importa. false, con `error`, si no se entiende
+    // «ck=1 rst=0 dir=X dly=1ms»: separado por espacios o comas; X, o no
+    // decirla, es que no importa; `dly=`, el retardo, a `retardo` si se da
+    // (si no, se acepta y se ignora). false, con `error`, si no se entiende
     static bool lee_patron(const QString& texto, QVector<QPair<QString, int>>& p,
-                           QString* error = nullptr);
-    QString     texto_patron() const;
+                           QString* error = nullptr, double* retardo = nullptr);
+    QString     texto_patron() const;      // sin el dly
+    // «1ms», «2.5 us», «250µs», «40ns», «100ps», «1s» -o un 0-: a picosegundos.
+    // false si no es un tiempo (también sin unidad, salvo el 0) o es negativo
+    static bool    lee_tiempo(const QString& texto, double& ps);
+    static QString texto_tiempo(double ps);   // «1ms», «2.5us»: lo que lee lee_tiempo
 };
 
 // La sonda de ese nombre en lo capturado; -1 si no está
@@ -88,8 +97,10 @@ public:
     // Con lo nuevo de `h` y el ancho de la vista: true si la vista tiene que
     // irse a [t0, t0 + ancho]. En el modo único, tras el disparo se para
     bool   mira(const HistoriaOndas& h, double ancho, double& t0);
-    // El instante del disparo que se enseña; -1 si no hay
+    // El instante del disparo que se enseña -el efectivo, con su retardo-;
+    // -1 si no hay. Y el de su condición: t_disparo() - dly
     double t_disparo() const { return t_; }
+    double t_condicion() const { return tc_; }
     int    disparos() const { return disparos_; }   // los encontrados desde que se armó
 
 private:
@@ -97,7 +108,9 @@ private:
     Modo    modo_ = NORMAL;
     double  antes_ = 0.5;
     Estado  estado_ = PARADO;
-    double  desde_ = 0, pendiente_ = -1, t_ = -1, referencia_ = 0;
+    // pendiente_: una condición cumplida cuyo disparo aún no se puede enseñar
+    // -falta su retardo o lo de después-
+    double  desde_ = 0, pendiente_ = -1, t_ = -1, tc_ = -1, referencia_ = 0;
     int     disparos_ = 0;
 };
 

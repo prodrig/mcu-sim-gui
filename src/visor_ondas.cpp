@@ -295,6 +295,29 @@ void VisorOndas::paintEvent(QPaintEvent*)
         p.setPen(c);
         p.drawText(QPointF(x + 3, ALTO_EJE + 12), n);
     };
+    // La condición de un disparo con retardo: a trazos, y abajo, una raya
+    // hasta el disparo con lo que dura el retardo
+    if (td_ >= 0 && tc_ >= 0 && tc_ < td_) {
+        const QColor naranja(230, 120, 0);
+        const double xc = x_de(tc_), xd = x_de(td_);
+        p.setPen(QPen(naranja, 1, Qt::DashLine));
+        if (xc >= ANCHO_NOMBRES && xc <= width()) p.drawLine(QPointF(xc, ALTO_EJE), QPointF(xc, height()));
+        const double a = std::max(xc, double(ANCHO_NOMBRES)), b = std::min(xd, double(width()));
+        if (b > a) {
+            // Abajo, para no tapar el eje: una raya de la condición al disparo,
+            // y encima lo que dura, sobre el fondo
+            const double y = height() - 3;
+            p.setPen(QPen(naranja, 1));
+            p.drawLine(QPointF(a, y), QPointF(b, y));
+            const QString r = QStringLiteral("dly ") + tiempo(td_ - tc_);
+            const int w = p.fontMetrics().horizontalAdvance(r), fh = p.fontMetrics().height();
+            if (b - a > w + 16) {
+                const QRectF caja(0.5 * (a + b) - 0.5 * w - 3, y - fh - 1, w + 6, fh);
+                p.fillRect(caja, palette().color(QPalette::Base));
+                p.drawText(caja, Qt::AlignCenter, r);
+            }
+        }
+    }
     // El disparo: una línea naranja, y un triángulo en el eje
     if (td_ >= 0) {
         const double x = x_de(td_);

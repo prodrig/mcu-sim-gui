@@ -94,6 +94,13 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     patron_->setObjectName(QStringLiteral("disparo_patron"));
     patron_->setPlaceholderText(tr("ck=1 rst=0 dir=X"));
     patron_->setToolTip(tr("Cada digital a 0, a 1 o X (no importa); dispara cuando empieza a cumplirse"));
+    retardo_ = new QLineEdit(this);
+    retardo_->setObjectName(QStringLiteral("disparo_retardo"));
+    retardo_->setPlaceholderText(tr("dly"));
+    retardo_->setMaximumWidth(90);
+    retardo_->setToolTip(tr("Retardo (dly): el disparo se hace efectivo este tiempo despues de "
+                            "cumplirse la condicion: 1ms, 250us, 40ns. En el patron tambien vale "
+                            "dly=1ms"));
     modo_disparo_ = new QComboBox(this);
     modo_disparo_->setObjectName(QStringLiteral("disparo_modo"));
     modo_disparo_->addItems({tr("Único"), tr("Normal"), tr("Automático")});
@@ -118,6 +125,7 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     fila_d->addWidget(sentido_);
     fila_d->addWidget(nivel_);
     fila_d->addWidget(patron_, 2);
+    fila_d->addWidget(retardo_);
     fila_d->addWidget(modo_disparo_);
     fila_d->addWidget(antes_);
     fila_d->addWidget(marcha_);
@@ -164,6 +172,7 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
         sentido_->setVisible(t == Disparo::FLANCO || t == Disparo::NIVEL);
         nivel_->setVisible(t == Disparo::FLANCO || t == Disparo::NIVEL);
         patron_->setVisible(t == Disparo::PATRON);
+        retardo_->setEnabled(t != Disparo::LIBRE);
         modo_disparo_->setEnabled(t != Disparo::LIBRE);
         antes_->setEnabled(t != Disparo::LIBRE);
         marcha_->setEnabled(t != Disparo::LIBRE);
@@ -181,6 +190,7 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     connect(sentido_, &QComboBox::currentIndexChanged, this, &Analizador::arma);
     connect(nivel_, &QDoubleSpinBox::valueChanged, this, &Analizador::arma);
     connect(patron_, &QLineEdit::editingFinished, this, &Analizador::arma);
+    connect(retardo_, &QLineEdit::editingFinished, this, &Analizador::arma);
     connect(modo_disparo_, &QComboBox::currentIndexChanged, this, &Analizador::arma);
     connect(antes_, &QSpinBox::valueChanged, this, [this] {
         disparador_.pon_antes(antes_->value() / 100.0);
@@ -209,7 +219,10 @@ Disparo Analizador::disparo() const
     d.sentido = Disparo::Sentido(std::max(sentido_->currentIndex(), 0));
     d.sonda = sonda_disparo_->currentText();
     d.nivel = nivel_->value();
-    Disparo::lee_patron(patron_->text(), d.patron);
+    Disparo::lee_tiempo(retardo_->text().isEmpty() ? QStringLiteral("0") : retardo_->text(), d.retardo_ps);
+    // El dly del patron, si lo dice, manda
+    if (d.tipo == Disparo::PATRON) Disparo::lee_patron(patron_->text(), d.patron, nullptr, &d.retardo_ps);
+    else Disparo::lee_patron(patron_->text(), d.patron);
     return d;
 }
 
@@ -223,6 +236,7 @@ void Analizador::pon_disparo(const Disparo& d)
         if (i >= 0) sonda_disparo_->setCurrentIndex(i);
         nivel_->setValue(d.nivel);
         patron_->setText(d.texto_patron());
+        retardo_->setText(d.retardo_ps > 0 ? Disparo::texto_tiempo(d.retardo_ps) : QString());
     }
     // Las listas, los visibles y armarlo, como si se hubiera elegido a mano
     emit tipo_->currentIndexChanged(tipo_->currentIndex());
@@ -286,7 +300,8 @@ void Analizador::mira_disparo()
     if (disparador_.mira(h_, ancho, t0)) visor_->pon_vista(t0, t0 + ancho);
     const Disparo& d = disparador_.disparo();
     const int k = d.tipo == Disparo::FLANCO || d.tipo == Disparo::NIVEL ? sonda_de(h_, d.sonda) : -1;
-    visor_->pon_disparo(disparador_.t_disparo(), k >= 0 && h_.analogica(k) ? k : -1, d.nivel);
+    visor_->pon_disparo(disparador_.t_disparo(), k >= 0 && h_.analogica(k) ? k : -1, d.nivel,
+                        disparador_.t_condicion());
     pinta_estado();
 }
 
@@ -313,7 +328,14 @@ void Analizador::pinta_estado()
         QString e;
         Disparo::lee_patron(patron_->text(), p, &e);
         t = tr("El patron: %1").arg(e);
-    } else if (disparador_.t_disparo() >= 0)
+    } else if (double ps = 0; !retardo_->text().isEmpty() && !Disparo::lee_tiempo(retardo_->text(), ps))
+        t = tr("dly: «%1» no es un tiempo (1ms, 250us, 40ns)").arg(retardo_->text());
+    else if (disparador_.t_disparo() >= 0 && disparador_.t_condicion() < disparador_.t_disparo())
+        t = tr("Disparo en %1, %2 después de la condición (%3)")
+                .arg(VisorOndas::tiempo(disparador_.t_disparo()),
+                     VisorOndas::tiempo(disparador_.t_disparo() - disparador_.t_condicion()))
+                .arg(disparador_.disparos());
+    else if (disparador_.t_disparo() >= 0)
         t = tr("Disparo en %1 (%2)").arg(VisorOndas::tiempo(disparador_.t_disparo()))
                 .arg(disparador_.disparos());
     else if (disparador_.estado() == Disparador::SIN_DISPARO)

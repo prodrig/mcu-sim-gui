@@ -45,7 +45,8 @@ La **contraparte de visualización gráfica de
 > sondas también se eligen y se quitan **con el botón derecho en la
 > ilustración**: el menú trae las de ese punto —la pieza y la patilla—, con un
 > tick en las elegidas. Y desde la **fase D**, el **disparo** —flanco, nivel o patrón; único,
-> normal o automático; con la parte de antes que se diga— y las analógicas
+> normal o automático; con la parte de antes que se diga y un retardo
+> desde la condición, `dly`, como en `rst=1 dly=1ms`— y las analógicas
 > como en un osciloscopio, del mínimo al máximo en cada columna.
 
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y

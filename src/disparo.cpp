@@ -9,14 +9,29 @@ namespace mcusim {
 
 using namespace proto;
 
-bool Disparo::lee_patron(const QString& texto, QVector<QPair<QString, int>>& p, QString* error)
+bool Disparo::lee_patron(const QString& texto, QVector<QPair<QString, int>>& p, QString* error,
+                         double* retardo)
 {
     p.clear();
     const QStringList partes =
         texto.split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts);
-    for (const QString& s : partes) {
+    for (int j = 0; j < partes.size(); ++j) {
+        const QString& s = partes[j];
         const int i = s.lastIndexOf(QLatin1Char('='));
         const QString n = s.left(i).trimmed(), v = s.mid(i + 1).trimmed().toUpper();
+        if (i > 0 && n.compare(QLatin1String("dly"), Qt::CaseInsensitive) == 0) {
+            // «dly=1ms», o «dly=1 ms» con la unidad aparte
+            QString t = s.mid(i + 1);
+            double ps = 0;
+            if (!lee_tiempo(t, ps) && j + 1 < partes.size() && lee_tiempo(t + partes[j + 1], ps)) ++j;
+            else if (!lee_tiempo(t, ps)) {
+                if (error) *error = QStringLiteral("«%1»: dly es un tiempo, como dly=1ms o dly=250us").arg(s);
+                p.clear();
+                return false;
+            }
+            if (retardo) *retardo = ps;
+            continue;
+        }
         if (i <= 0 || (v != QLatin1String("0") && v != QLatin1String("1") && v != QLatin1String("X"))) {
             if (error) *error = QStringLiteral("«%1»: se espera NOMBRE=0, NOMBRE=1 o NOMBRE=X").arg(s);
             p.clear();
@@ -29,6 +44,34 @@ bool Disparo::lee_patron(const QString& texto, QVector<QPair<QString, int>>& p, 
         return false;
     }
     return true;
+}
+
+bool Disparo::lee_tiempo(const QString& texto, double& ps)
+{
+    static const QRegularExpression re(
+        QStringLiteral("^\\s*([0-9]*[.,]?[0-9]+(?:[eE][-+]?[0-9]+)?)\\s*(ps|ns|us|µs|ms|s)?\\s*$"));
+    const QRegularExpressionMatch m = re.match(texto);
+    if (!m.hasMatch()) return false;
+    bool ok = false;
+    const double x = QString(m.captured(1)).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&ok);
+    if (!ok || x < 0) return false;
+    const QString u = m.captured(2);
+    if (u.isEmpty() && x != 0) return false;
+    const double f = u == QLatin1String("ps") ? 1 : u == QLatin1String("ns") ? 1e3
+                   : (u == QLatin1String("us") || u == QStringLiteral("µs")) ? 1e6
+                   : u == QLatin1String("ms") ? 1e9 : 1e12;
+    ps = std::round(x * f);
+    return true;
+}
+
+QString Disparo::texto_tiempo(double ps)
+{
+    if (ps <= 0) return QStringLiteral("0");
+    const struct { double f; const char* u; } us[] = {
+        {1e12, "s"}, {1e9, "ms"}, {1e6, "us"}, {1e3, "ns"}, {1, "ps"}};
+    for (const auto& x : us)
+        if (ps >= x.f) return QString::number(ps / x.f, 'g', 12) + QLatin1String(x.u);
+    return QString::number(ps, 'g', 12) + QLatin1String("ps");
 }
 
 QString Disparo::texto_patron() const
@@ -174,7 +217,7 @@ void Disparador::arma(double desde)
     desde_ = desde;
     referencia_ = desde;
     pendiente_ = -1;
-    t_ = -1;
+    t_ = tc_ = -1;
     disparos_ = 0;
 }
 
@@ -183,36 +226,39 @@ bool Disparador::mira(const HistoriaOndas& h, double ancho, double& t0)
     if (estado_ == PARADO || d_.tipo == Disparo::LIBRE) return false;
     const double hasta = double(h.t_hasta());
     const double antes = ancho * antes_, despues = ancho - antes;
-    if (modo_ == UNICO) {
+    const double dly = std::max(d_.retardo_ps, 0.0);
+    // La condición siguiente: la que espera, o una nueva desde `desde_`
+    auto condicion = [&]() -> double {
+        if (pendiente_ >= 0) return pendiente_;
         const double t = busca_disparo(h, d_, desde_, hasta);
         if (t < 0) {
             if (hasta > desde_) desde_ = hasta;
-            return false;
+            return -1;
         }
-        t_ = t;
         ++disparos_;
+        pendiente_ = t;
+        return t;
+    };
+    if (modo_ == UNICO) {
+        const double c = condicion();
+        if (c < 0 || c + dly > hasta) return false;   // sin condición, o falta su retardo
+        pendiente_ = -1;
+        tc_ = c;
+        t_ = c + dly;
         estado_ = PARADO;
-        t0 = t - antes;
+        t0 = t_ - antes;
         return true;
     }
     // Normal y automático: la última adquisición completa
-    double ultimo = -1;
+    double ultimo = -1, ultimo_c = -1;
     for (;;) {
-        double t = pendiente_;
-        if (t < 0) {
-            t = busca_disparo(h, d_, desde_, hasta);
-            if (t < 0) {
-                if (hasta > desde_) desde_ = hasta;
-                break;
-            }
-            ++disparos_;
-        }
-        if (t + despues > hasta) {     // falta lo de después: en la siguiente
-            pendiente_ = t;
-            break;
-        }
+        const double c = condicion();
+        if (c < 0) break;
+        const double t = c + dly;
+        if (t + despues > hasta) break;    // falta el retardo o lo de después: en la siguiente
         pendiente_ = -1;
         ultimo = t;
+        ultimo_c = c;
         // La siguiente, cuando acaba esta -un flanco justo en su borde,
         // dentro-; y como poco una centésima de vista después, para que un
         // nivel que se sigue cumpliendo no dispare en cada picosegundo
@@ -220,6 +266,7 @@ bool Disparador::mira(const HistoriaOndas& h, double ancho, double& t0)
     }
     if (ultimo >= 0) {
         t_ = ultimo;
+        tc_ = ultimo_c;
         referencia_ = ultimo + despues;
         estado_ = DISPARADO;
         t0 = ultimo - antes;
@@ -228,7 +275,7 @@ bool Disparador::mira(const HistoriaOndas& h, double ancho, double& t0)
     if (modo_ == AUTOMATICO && pendiente_ < 0 && hasta - referencia_ > ancho) {
         // Una vista entera sin disparo: lo último, como sin disparo
         estado_ = SIN_DISPARO;
-        t_ = -1;
+        t_ = tc_ = -1;
         t0 = hasta - ancho;
         return true;
     }

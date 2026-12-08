@@ -16,7 +16,8 @@
 //   * el DISPARO (fase D, `disparo.h`): sin disparo la vista sigue el final;
 //     con él -flanco, nivel o patrón-, se queda quieta alrededor del
 //     instante que lo cumple, con la parte de antes que se diga, en modo
-//     único, normal o automático; «En marcha» o «Parado»;
+//     único, normal o automático; con un retardo (dly) desde la condición
+//     hasta el disparo efectivo; «En marcha» o «Parado»;
 //   * ABAJO, las medidas: los dos cursores y lo que hay entre ellos -Δt y
 //     1/Δt-, y de la sonda elegida, entre los cursores o en lo que se ve, los
 //     flancos, el periodo, la frecuencia, el ciclo de trabajo y los pulsos.
@@ -123,6 +124,7 @@ private:
     QComboBox*    sentido_ = nullptr;
     QDoubleSpinBox* nivel_ = nullptr;
     QLineEdit*    patron_ = nullptr;
+    QLineEdit*    retardo_ = nullptr;
     QComboBox*    modo_disparo_ = nullptr;
     QSpinBox*     antes_ = nullptr;
     QPushButton*  marcha_ = nullptr;

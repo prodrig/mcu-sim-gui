@@ -16,7 +16,8 @@
 //     mínimo al máximo de lo que cae en ella -sus tramos de la fase B2 ya
 //     evaluados- (fase D), con la escala de lo que se ve;
 //   * el DISPARO (fase D, disparo.h): una línea naranja con un triángulo en
-//     el eje, y el nivel de una analógica, punteado;
+//     el eje, y el nivel de una analógica, punteado; con un retardo (dly),
+//     su condición en una línea naranja a trazos, unida al disparo abajo;
 //   * los HUECOS que dijo el modelo, rayados;
 //   * dos CURSORES: un clic pone el A, Mayúsculas+clic (o el botón derecho)
 //     el B; cerca de un flanco de la sonda de esa fila (6 píxeles), se pega a
@@ -56,10 +57,12 @@ public:
     void   pon_cursores(double a, double b) { ca_ = a; cb_ = b; emit cursores(); update(); }
     int    elegida() const { return elegida_; }
     // El instante del disparo (< 0, ninguno) y el nivel, en la sonda k (-1, ninguna)
-    void   pon_disparo(double t, int k = -1, double nivel = 0)
+    // `tc`: el de su condición, si va antes por un retardo (dly); < 0, ninguno
+    void   pon_disparo(double t, int k = -1, double nivel = 0, double tc = -1)
     {
-        td_ = t; nivel_sonda_ = k; nivel_ = nivel; update();
+        td_ = t; nivel_sonda_ = k; nivel_ = nivel; tc_ = tc; update();
     }
+    double condicion() const { return tc_; }
     double disparo() const { return td_; }
     void   elige(int k) { elegida_ = k; emit cambia_eleccion(k); update(); }
 
@@ -102,7 +105,7 @@ private:
     bool   seguir_ = true;
     double ca_ = -1, cb_ = -1;
     int    elegida_ = 0;
-    double td_ = -1, nivel_ = 0;
+    double td_ = -1, nivel_ = 0, tc_ = -1;
     int    nivel_sonda_ = -1;
     bool   arrastra_ = false;
     Qt::MouseButton pulsado_ = Qt::NoButton;

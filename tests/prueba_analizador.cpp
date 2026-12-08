@@ -34,6 +34,10 @@
 //       del minimo al maximo; y la linea naranja del disparo;
 //   A12 la pestaña con el disparo: el flanco, el modo unico que se para con
 //       la vista alrededor, otra vez en marcha, y sin disparo vuelve a seguir;
+//   A13 el retardo (dly): los tiempos que se leen, el dly del patron, el
+//       disparo efectivo un dly despues de la condicion en los modos unico y
+//       normal -tambien cuando el dly pasa de lo que ha llegado-, la pestaña
+//       con «rst=1 dly=1ms» y la condicion a trazos en el visor;
 //   A8  con MCU_SIM y MCU_SIM_SRC (si no, se salta): la ventana entera contra
 //       el mcu-sim de verdad y placas/sondas_demo.xml -un reloj, un contador,
 //       el condensador del reset y un LED-, con las sondas pedidas desde la
@@ -589,6 +593,125 @@ int main(int argc, char** argv)
         auto* seguir = an.findChild<QCheckBox*>();
         comprueba(an.visor()->disparo() < 0 && seguir && seguir->isEnabled() && !an.en_marcha(),
                   "sin disparo: sin la linea, y se puede volver a seguir");
+    }
+
+    // -------------------------------------------------------------------------
+    std::printf("A13 El retardo del disparo (dly)\n");
+    {
+        double ps = -1, p2 = -1, p3 = -1, p4 = -1, p5 = -1, p6 = -1;
+        comprueba(Disparo::lee_tiempo("1ms", ps) && ps == 1e9 && Disparo::lee_tiempo("2.5 us", p2) &&
+                      p2 == 2.5e6 && Disparo::lee_tiempo(QString::fromUtf8("250µs"), p3) && p3 == 2.5e8 &&
+                      Disparo::lee_tiempo("40ns", p4) && p4 == 4e4 && Disparo::lee_tiempo("0", p5) && p5 == 0 &&
+                      Disparo::lee_tiempo("1,5s", p6) && p6 == 1.5e12,
+                  "los tiempos: 1ms, 2.5 us, 250µs, 40ns, 0 y 1,5s");
+        comprueba(!Disparo::lee_tiempo("3", ps) && !Disparo::lee_tiempo("-1ms", ps) &&
+                      !Disparo::lee_tiempo("1 hora", ps) && Disparo::texto_tiempo(1e9) == "1ms" &&
+                      Disparo::texto_tiempo(2.5e6) == "2.5us",
+                  "sin unidad, negativo o en horas, no; y se escriben como se leen");
+        QVector<QPair<QString, int>> pat;
+        double dly = 0;
+        QString err;
+        comprueba(Disparo::lee_patron("rst=1 dly=1ms", pat, &err, &dly) && pat.size() == 1 && dly == 1e9 &&
+                      Disparo::lee_patron("a=0, dly=250 us, b=1", pat, &err, &dly) && pat.size() == 2 &&
+                      dly == 2.5e8 && !Disparo::lee_patron("rst=1 dly=pronto", pat, &err, &dly) &&
+                      err.contains("dly"),
+                  "el patron con dly: «rst=1 dly=1ms», con la unidad aparte, y uno que no es un tiempo");
+        // rst sube en 10 us; ck, el reloj de 10 us
+        std::vector<Cambio> todo = reloj(0, 30);
+        todo.push_back(C(0, 1, CC_0));
+        todo.push_back(C(10 * US, 1, CC_1));
+        std::sort(todo.begin(), todo.end(), [](const Cambio& a, const Cambio& b) { return a.t_ps < b.t_ps; });
+        HistoriaOndas h;
+        int trozo = 0;
+        auto llega = [&] {
+            std::vector<Cambio> r;
+            const quint64 a = quint64(trozo) * 100 * US, b = a + 100 * US;
+            for (const Cambio& c : todo)
+                if ((c.t_ps > a || (trozo == 0 && c.t_ps == 0)) && c.t_ps <= b) r.push_back(c);
+            h.anade(13, a, b, 0, 0, r);
+            ++trozo;
+        };
+        Disparo d;
+        d.tipo = Disparo::PATRON;
+        Disparo::lee_patron("rst=1 dly=95us", d.patron, nullptr, &d.retardo_ps);
+        Disparador g;
+        g.pon(d);
+        g.pon_modo(Disparador::UNICO);
+        g.pon_antes(0.5);
+        h.empieza(13, {"ck", "rst"});
+        g.arma(0);
+        double t0 = -1;
+        llega();
+        const bool u1 = g.mira(h, 20 * US, t0);
+        const bool espera1 = g.estado() == Disparador::ESPERA && g.disparos() == 1;
+        llega();
+        const bool u2 = g.mira(h, 20 * US, t0);
+        comprueba(!u1 && espera1 && u2 && g.t_condicion() == 10 * US && g.t_disparo() == 105 * US &&
+                      t0 == 95 * US && g.estado() == Disparador::PARADO,
+                  "unico, rst=1 dly=95us: la condicion en 10 us, y con lo llegado hasta 100 us espera; "
+                  "con lo de 200 us, el disparo en 105 us");
+        d.tipo = Disparo::FLANCO;
+        d.sonda = "ck";
+        d.retardo_ps = 3 * US;
+        g.pon(d);
+        g.pon_modo(Disparador::NORMAL);
+        h.empieza(13, {"ck", "rst"});
+        trozo = 0;
+        g.arma(0);
+        llega();
+        g.mira(h, 20 * US, t0);
+        comprueba(g.t_condicion() == 70 * US && g.t_disparo() == 73 * US && t0 == 63 * US && g.disparos() == 5,
+                  "normal, ck sube con dly=3us: cada adquisicion acaba 10 us despues de su disparo, y la "
+                  "subida que cae dentro no cuenta (10, 30, 50, 70 y 90 us); hasta 100 us, la ultima "
+                  "completa es la de 70+3 us -la de 90+3 us no tiene lo de despues-");
+        // La pestaña, con el ejemplo: rst=1 dly=1ms
+        Analizador an;
+        an.resize(1000, 400);
+        an.pon_sondas({"rst"});
+        an.empieza(14);
+        an.visor()->pon_vista(0, 1000 * US);
+        Disparo e;
+        e.tipo = Disparo::PATRON;
+        Disparo::lee_patron("rst=1 dly=1ms", e.patron, nullptr, &e.retardo_ps);
+        an.pon_modo_disparo(Disparador::UNICO);
+        an.pon_antes(50);
+        an.pon_disparo(e);
+        auto* ret = an.findChild<QLineEdit*>("disparo_retardo");
+        auto* cpat = an.findChild<QLineEdit*>("disparo_patron");
+        comprueba(ret && ret->text() == "1ms" && cpat && cpat->text() == "rst=1" &&
+                      an.disparo().retardo_ps == 1e9,
+                  "en la pestaña: el patron «rst=1» y el dly «1ms», aparte");
+        an.llegan(14, 0, 2500 * US, 0, 0, {C(0, 0, CC_0), C(2000 * US, 0, CC_1)});
+        const bool espera2 = an.en_marcha() && an.visor()->disparo() < 0;
+        an.llegan(14, 2500 * US, 5000 * US, 0, 0, {});
+        comprueba(espera2 && an.visor()->disparo() == 3000 * US && an.visor()->condicion() == 2000 * US &&
+                      an.visor()->t0() == 2500 * US && !an.en_marcha() &&
+                      an.estado_disparo().contains(QString::fromUtf8("1 ms después")),
+                  "rst sube en 2 ms: hasta 2,5 ms espera; luego, el disparo en 3 ms: " +
+                      an.estado_disparo().toStdString());
+        if (qEnvironmentVariableIsSet("MCU_SIM_GUI_CAPTURAS")) {
+            an.visor()->pon_vista(1500 * US, 3500 * US);
+            an.grab().save(qEnvironmentVariable("MCU_SIM_GUI_CAPTURAS") + "/analizador_dly.png");
+        }
+        if (cpat) {
+            cpat->setText("rst=1 dly=200us");
+            QMetaObject::invokeMethod(cpat, "editingFinished");
+        }
+        comprueba(an.disparo().retardo_ps == 2e8, "el dly del patron manda sobre el del campo");
+        an.pon_disparo(e);
+        an.llegan(14, 5000 * US, 5000 * US, 0, 0, {});
+        an.pon_en_marcha(false);
+        an.visor()->pon_disparo(3000 * US, -1, 0, 2000 * US);
+        an.visor()->pon_vista(1500 * US, 3500 * US);
+        const QImage im = an.visor()->grab().toImage();
+        int naranjas = 0;
+        const int xc = int(an.visor()->x_de(2000 * US));
+        for (int y = VisorOndas::ALTO_EJE; y < im.height(); ++y) {
+            const QColor o = pixel(im, xc, y);
+            if (o.red() > 200 && o.green() > 90 && o.green() < 160 && o.blue() < 60) ++naranjas;
+        }
+        comprueba(naranjas > 5 && naranjas < im.height() - VisorOndas::ALTO_EJE - 5,
+                  "la condicion, en 2 ms: una linea naranja a trazos (" + std::to_string(naranjas) + " pixeles)");
     }
 
     // -------------------------------------------------------------------------
