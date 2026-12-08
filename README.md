@@ -50,7 +50,10 @@ La **contraparte de visualización gráfica de
 > como en un osciloscopio, del mínimo al máximo en cada columna. Y desde la
 > **fase E**, «Parar la simulación»: el modelo se pone en pausa en el disparo,
 > en su mismo picosegundo (`T_PARA_SI`), y «Paso» avanza un tiempo exacto con
-> cualquier ritmo (`T_AVANZA`).
+> cualquier ritmo (`T_AVANZA`). Y desde la **fase F**, los **decodificadores** UART,
+> SPI e I²C sobre las sondas digitales —`uart rx=PA2 baud=115200 8N1`,
+> `spi sclk=PA5 mosi=PA7 miso=PA6`, `i2c scl=PB6 sda=PB7`—, cada uno en su
+> fila, con exportación a CSV.
 
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.

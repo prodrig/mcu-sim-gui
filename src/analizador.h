@@ -19,6 +19,10 @@
 //     único, normal o automático; con un retardo (dly) desde la condición
 //     hasta el disparo efectivo; «En marcha» o «Parado»; y con «Parar la
 //     simulación» (fase E), el modelo se pone en pausa en él (T_PARA_SI);
+//   * los DECODIFICADORES (fase F, `decodificadores.h`): UART, SPI e I²C
+//     sobre las sondas digitales, escritos en una línea -«uart rx=PA2
+//     baud=115200 8N1»-, cada uno en su fila del visor; se recuerdan por
+//     placa como las sondas, y «Exportar tramas...» los saca en CSV;
 //   * ABAJO, las medidas: los dos cursores y lo que hay entre ellos -Δt y
 //     1/Δt-, y de la sonda elegida, entre los cursores o en lo que se ve, los
 //     flancos, el periodo, la frecuencia, el ciclo de trabajo y los pulsos.
@@ -31,6 +35,7 @@
 
 #include <QWidget>
 
+#include "decodificadores.h"
 #include "disparo.h"
 #include "historia_ondas.h"
 #include "visor_ondas.h"
@@ -92,6 +97,14 @@ public:
     void                 pon_en_marcha(bool si);
     bool                 en_marcha() const;
     const Disparador&    disparador() const { return disparador_; }
+    // Fase F: los decodificadores. `anade_decodificador`: false, con `error`,
+    // si no se entiende; si usa una sonda que no está, la añade
+    bool                 anade_decodificador(const QString& texto, QString* error = nullptr);
+    void                 quita_decodificador(int i);
+    QStringList          decodificadores() const;
+    void                 pon_decodificadores(const QStringList& l);
+    const QVector<Decodificacion>& decodificaciones() const { return dec_; }
+    bool                 exporta_tramas(const QString& ruta, QString* error = nullptr) const;
     // Fase E: «Parar la simulación»: con él, cada vez que se arma, el disparo
     // va también al modelo (`pide_parada`), que se pone en pausa en él
     void                 pon_parar(bool si);
@@ -106,6 +119,7 @@ signals:
     void pide_captura(const QStringList& sondas, bool completa);
     // La lista ha cambiado: para recordarla
     void cambian_sondas(const QStringList& sondas, bool completa);
+    void cambian_decodificadores(const QStringList& decodificadores);
     // Que la ventana mande T_PARA_SI (fase E); PS_NADA la desarma
     void pide_parada(const mcusim::proto::CabParaSi& c, const QVector<mcusim::proto::PatronParaSi>& patron);
 
@@ -118,6 +132,8 @@ private:
     void mira_disparo();
     void pinta_estado();
     void arma_modelo();
+    void decodifica();
+    void exporta_tramas_con_dialogo();
 
     HistoriaOndas h_;
     QStringList   sondas_, candidatos_;
@@ -141,6 +157,8 @@ private:
     QPushButton*  marcha_ = nullptr;
     QLabel*       estado_ = nullptr;
     QCheckBox*    para_ = nullptr;
+    QVector<Decodificacion> dec_;
+    QLineEdit*    dec_texto_ = nullptr;
     bool          modelo_ = false, para_armada_ = false;
     quint32       id_para_ = 0;
     QString       error_para_;

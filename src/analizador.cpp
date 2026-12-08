@@ -5,6 +5,7 @@
 #include <QCompleter>
 #include <QDoubleSpinBox>
 #include <QSpinBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -39,7 +40,7 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     entrada_->setCompleter(comp);
     auto* anadir = new QPushButton(tr("Añadir"), this);
     auto* quitar = new QPushButton(tr("Quitar"), this);
-    quitar->setToolTip(tr("Quita la sonda elegida en el visor (un clic en su nombre)"));
+    quitar->setToolTip(tr("Quita la sonda o el decodificador elegido en el visor (un clic en su nombre)"));
     modo_ = new QComboBox(this);
     modo_->addItem(tr("Con huecos"));
     modo_->addItem(tr("Completa"));
@@ -140,7 +141,36 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     // Lo que dice el disparo, en su linea: con el modelo detras, no cabe al lado
     v->addWidget(estado_);
 
+    // Los decodificadores (fase F)
+    auto* fila_dec = new QHBoxLayout;
+    dec_texto_ = new QLineEdit(this);
+    dec_texto_->setObjectName(QStringLiteral("decodificador"));
+    dec_texto_->setPlaceholderText(tr("uart rx=PA2 baud=115200 8N1   ·   spi sclk=PA5 mosi=PA7 miso=PA6 "
+                                      "modo=0   ·   i2c scl=PB6 sda=PB7"));
+    dec_texto_->setToolTip(tr("Un decodificador: uart (rx, baud, 8N1, inv, msb), spi (sclk, mosi, miso, "
+                              "cs, modo=0..3, bits, lsb, csalto) o i2c (scl, sda); y ver=hex, ascii, "
+                              "dec o bin. Usa sondas digitales; las que falten se añaden. Se quita con "
+                              "«Quitar», eligiendo su fila en el visor"));
+    auto* dec_anade = new QPushButton(tr("Decodificar"), this);
+    dec_anade->setObjectName(QStringLiteral("decodificar"));
+    auto* dec_exporta = new QPushButton(tr("Exportar tramas..."), this);
+    dec_exporta->setToolTip(tr("Todas las tramas decodificadas, en CSV"));
+    fila_dec->addWidget(new QLabel(tr("Decodificar:"), this));
+    fila_dec->addWidget(dec_texto_, 1);
+    fila_dec->addWidget(dec_anade);
+    fila_dec->addWidget(dec_exporta);
+    v->addLayout(fila_dec);
+    auto anade_dec = [this] {
+        QString e;
+        if (anade_decodificador(dec_texto_->text(), &e)) dec_texto_->clear();
+        else estado_->setText(tr("Decodificar: %1").arg(e));
+    };
+    connect(dec_anade, &QPushButton::clicked, this, anade_dec);
+    connect(dec_texto_, &QLineEdit::returnPressed, this, anade_dec);
+    connect(dec_exporta, &QPushButton::clicked, this, &Analizador::exporta_tramas_con_dialogo);
+
     visor_ = new VisorOndas(this);
+    visor_->pon_decodificaciones(&dec_);
     visor_->pon_historia(&h_);
     v->addWidget(visor_, 1);
     medidas_ = new QLabel(this);
@@ -154,7 +184,12 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     connect(entrada_, &QLineEdit::returnPressed, this, [this] {
         if (anade(entrada_->text())) entrada_->clear();
     });
-    connect(quitar, &QPushButton::clicked, this, [this] { quita(visor_->elegida()); });
+    connect(quitar, &QPushButton::clicked, this, [this] {
+        // La fila elegida es de una sonda o de un decodificador
+        int i, f;
+        if (visor_->fila_decodificada(visor_->elegida(), i, f)) quita_decodificador(i);
+        else quita(visor_->elegida());
+    });
     connect(modo_, &QComboBox::currentIndexChanged, this,
             [this] { emit cambian_sondas(sondas_, completa()); });
     connect(capturar_, &QPushButton::clicked, this,
@@ -471,6 +506,7 @@ void Analizador::pinta_lista()
 void Analizador::empieza(quint32 id)
 {
     h_.empieza(id, sondas_);
+    for (Decodificacion& d : dec_) d.olvida();
     visor_->pon_historia(&h_);
     visor_->pon_cursores(-1, -1);
     visor_->pon_vista(0, 1e9);
@@ -484,8 +520,97 @@ void Analizador::llegan(quint32 captura, quint64 t_desde, quint64 t_hasta, quint
                         quint64 hueco_hasta, const std::vector<proto::Cambio>& regs)
 {
     h_.anade(captura, t_desde, t_hasta, hueco_desde, hueco_hasta, regs);
+    decodifica();
     if (disparador_.en_marcha()) mira_disparo();
     visor_->actualiza();
+}
+
+// --- Los decodificadores (fase F) ---------------------------------------------
+bool Analizador::anade_decodificador(const QString& texto, QString* error)
+{
+    Decodificador d;
+    if (!Decodificador::lee(texto, d, error)) return false;
+    for (const Decodificacion& x : dec_)
+        if (x.decodificador().texto() == d.texto()) {
+            if (error) *error = tr("ya esta: %1").arg(d.texto());
+            return false;
+        }
+    // Las sondas que usa y no se capturan, a la lista: se pediran con la
+    // proxima captura
+    bool nuevas = false;
+    for (const QString& s : d.sondas())
+        if (!sondas_.contains(s) && sonda_de(h_, s) < 0) {
+            sondas_ << s;
+            nuevas = true;
+        }
+    if (nuevas) {
+        pinta_lista();
+        emit cambian_sondas(sondas_, completa());
+    }
+    dec_.append(Decodificacion(d));
+    dec_.last().actualiza(h_);
+    visor_->update();
+    emit cambian_decodificadores(decodificadores());
+    pon_medidas();
+    return true;
+}
+
+void Analizador::quita_decodificador(int i)
+{
+    if (i < 0 || i >= dec_.size()) return;
+    dec_.remove(i);
+    visor_->elige(std::min(visor_->elegida(), std::max(visor_->n_filas() - 1, 0)));
+    visor_->update();
+    emit cambian_decodificadores(decodificadores());
+}
+
+QStringList Analizador::decodificadores() const
+{
+    QStringList l;
+    for (const Decodificacion& d : dec_) l << d.decodificador().texto();
+    return l;
+}
+
+void Analizador::pon_decodificadores(const QStringList& l)
+{
+    dec_.clear();
+    for (const QString& t : l) {
+        Decodificador d;
+        if (Decodificador::lee(t, d)) dec_.append(Decodificacion(d));
+    }
+    decodifica();
+    visor_->update();
+}
+
+void Analizador::decodifica()
+{
+    for (Decodificacion& d : dec_) d.actualiza(h_);
+}
+
+bool Analizador::exporta_tramas(const QString& ruta, QString* error) const
+{
+    QFile f(ruta);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (error) *error = f.errorString();
+        return false;
+    }
+    QString s;
+    for (int i = 0; i < dec_.size(); ++i) {
+        QString c = dec_[i].csv();
+        if (i) c = c.section(QLatin1Char('\n'), 1);   // la cabecera, una vez
+        s += c;
+    }
+    f.write(s.toUtf8());
+    return true;
+}
+
+void Analizador::exporta_tramas_con_dialogo()
+{
+    const QString r = QFileDialog::getSaveFileName(this, tr("Exportar las tramas"), QStringLiteral("tramas.csv"),
+                                                   tr("CSV (*.csv)"));
+    if (r.isEmpty()) return;
+    QString e;
+    if (!exporta_tramas(r, &e)) QMessageBox::warning(this, tr("Exportar"), tr("No se pudo: %1").arg(e));
 }
 
 QString Analizador::medidas() const { return medidas_->text(); }
@@ -502,7 +627,39 @@ void Analizador::pon_medidas()
                                                                    QStringLiteral(" Hz"));
     }
     const int k = visor_->elegida();
-    if (k >= 0 && k < h_.n_sondas() && !h_.analogica(k)) {
+    int di, df;
+    if (visor_->fila_decodificada(k, di, df)) {
+        // Una fila de un decodificador: sus tramas, en lo que se ve o entre A y B
+        double t0 = visor_->t0(), t1 = visor_->t1();
+        QString donde = tr("en lo que se ve");
+        if (a >= 0 && b >= 0 && a != b) {
+            t0 = std::min(a, b);
+            t1 = std::max(a, b);
+            donde = tr("entre A y B");
+        }
+        const Decodificacion& dc = dec_[di];
+        const Decodificador& d = dc.decodificador();
+        if (!dc.error().isEmpty()) l << tr("%1: %2").arg(d.filas().value(df), dc.error());
+        else {
+            QStringList v;
+            int n = 0, errores = 0;
+            for (const Trama& t : dc.filas().value(df)) {
+                if (t.t1 < t0 || t.t0 > t1) continue;
+                ++n;
+                if (t.error()) ++errores;
+                if (v.size() < 48) v << d.escribe(t, true);
+            }
+            QString t = tr("%1, %2: %3 tramas").arg(d.filas().value(df), donde).arg(n);
+            if (errores) t += tr(" (%1 con error)").arg(errores);
+            if (!v.isEmpty()) t += QStringLiteral(": ") + v.join(QLatin1Char(' ')) + (n > v.size() ? QStringLiteral(" …") : QString());
+            // Con errores en un UART, los baudios que dicen sus pulsos
+            if (errores && d.tipo == Decodificador::UART) {
+                const double sb = sugiere_baudios(h_, sonda_de(h_, d.rx), t0, t1);
+                if (sb > 0 && sb != d.baudios) t += tr("; ¿baud=%1?").arg(sb, 0, 'f', 0);
+            }
+            l << t;
+        }
+    } else if (k >= 0 && k < h_.n_sondas() && !h_.analogica(k)) {
         double t0 = visor_->t0(), t1 = visor_->t1();
         QString donde = tr("en lo que se ve");
         if (a >= 0 && b >= 0 && a != b) {

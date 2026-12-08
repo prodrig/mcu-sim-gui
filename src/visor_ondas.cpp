@@ -38,11 +38,43 @@ QString VisorOndas::tiempo(double t, int dec)
 double VisorOndas::x_de(double t) const { return ANCHO_NOMBRES + (t - t0_) / ancho_ * ancho_ondas(); }
 double VisorOndas::t_de(double x) const { return t0_ + (x - ANCHO_NOMBRES) / ancho_ondas() * ancho_; }
 
+int VisorOndas::n_filas() const
+{
+    int n = h_ ? h_->n_sondas() : 0;
+    for (int i = 0; dec_ && i < dec_->size(); ++i) n += (*dec_)[i].decodificador().filas().size();
+    return n;
+}
+
+bool VisorOndas::fila_decodificada(int k, int& i, int& f) const
+{
+    int j = k - (h_ ? h_->n_sondas() : 0);
+    if (j < 0 || !dec_) return false;
+    for (i = 0; i < dec_->size(); ++i) {
+        const int n = (*dec_)[i].decodificador().filas().size();
+        if (j < n) {
+            f = j;
+            return true;
+        }
+        j -= n;
+    }
+    return false;
+}
+
+const QVector<Trama>* VisorOndas::tramas(int k) const
+{
+    int i, f;
+    if (!fila_decodificada(k, i, f)) return nullptr;
+    const auto& filas = (*dec_)[i].filas();
+    static const QVector<Trama> nada;
+    return f < filas.size() ? &filas[f] : &nada;
+}
+
 QRect VisorOndas::fila(int k) const
 {
     int y = ALTO_EJE;
-    for (int j = 0; h_ && j < h_->n_sondas(); ++j) {
-        const int a = h_->analogica(j) ? ALTO_ANALOGICA : ALTO_DIGITAL;
+    const int ns = h_ ? h_->n_sondas() : 0;
+    for (int j = 0; j < n_filas(); ++j) {
+        const int a = j >= ns ? ALTO_DECODIFICADA : h_->analogica(j) ? ALTO_ANALOGICA : ALTO_DIGITAL;
         if (j == k) return QRect(0, y, width(), a);
         y += a;
     }
@@ -51,7 +83,7 @@ QRect VisorOndas::fila(int k) const
 
 int VisorOndas::fila_en(int y) const
 {
-    for (int j = 0; h_ && j < h_->n_sondas(); ++j)
+    for (int j = 0; j < n_filas(); ++j)
         if (fila(j).contains(QPoint(1, y))) return j;
     return -1;
 }
@@ -109,7 +141,19 @@ void VisorOndas::wheelEvent(QWheelEvent* e)
 
 double VisorOndas::pega(int k, double t) const
 {
-    if (!h_ || k < 0 || h_->analogica(k)) return t;
+    if (!h_ || k < 0) return t;
+    if (const QVector<Trama>* tr = tramas(k)) {
+        // En una fila de un decodificador, al principio o al final de una trama
+        const double px = 6.0 / ancho_ondas() * ancho_;
+        double mejor = t, dist = px;
+        auto it = std::lower_bound(tr->begin(), tr->end(), t - px,
+                                   [](const Trama& a, double x) { return a.t1 < x; });
+        for (; it != tr->end() && it->t0 <= t + px; ++it)
+            for (double b : {it->t0, it->t1})
+                if (std::fabs(b - t) <= dist) { mejor = b; dist = std::fabs(b - t); }
+        return mejor;
+    }
+    if (k >= h_->n_sondas() || h_->analogica(k)) return t;
     const double px = 6.0 / ancho_ondas() * ancho_;
     const double d = h_->flanco(k, t, false), a = h_->flanco(k, t, true);
     double mejor = t, dist = px;
@@ -249,6 +293,67 @@ void VisorOndas::pinta_analogica(QPainter& p, int k, const QRect& r)
     }
 }
 
+// Una fila de un decodificador: cada trama, una caja con su valor; START y
+// STOP, marcas verde y roja; con más tramas que píxeles, una barra
+void VisorOndas::pinta_decodificada(QPainter& p, int k, const QRect& r)
+{
+    const QVector<Trama>* tr = tramas(k);
+    int i, f;
+    if (!tr || !fila_decodificada(k, i, f)) return;
+    const Decodificador& d = (*dec_)[i].decodificador();
+    const double ta = t0_, tb = t1();
+    auto it = std::lower_bound(tr->begin(), tr->end(), ta, [](const Trama& a, double x) { return a.t1 < x; });
+    const double ya = r.top() + 4, yb = r.bottom() - 4, ym = 0.5 * (ya + yb);
+    const QColor dato(200, 225, 250), direccion(225, 205, 245), roja(245, 180, 180), borde(70, 100, 150);
+    double x_lleno = -1;   // hasta dónde se ha pintado una barra densa
+    p.setRenderHint(QPainter::Antialiasing, true);
+    for (; it != tr->end() && it->t0 <= tb; ++it) {
+        const Trama& t = *it;
+        const double x0 = x_de(t.t0), x1 = x_de(t.t1);
+        if (t.tipo == Trama::INICIO || t.tipo == Trama::INICIO_REP || t.tipo == Trama::PARADA) {
+            const bool s = t.tipo != Trama::PARADA;
+            const QColor c = s ? QColor(40, 150, 60) : QColor(200, 50, 50);
+            p.setPen(Qt::NoPen);
+            p.setBrush(c);
+            p.drawEllipse(QPointF(x0, ym), 4.5, 4.5);
+            p.setBrush(Qt::NoBrush);
+            p.setPen(c);
+            p.drawText(QPointF(x0 + 6, ym + 4), d.escribe(t));
+            continue;
+        }
+        if (x1 - x0 < 4) {
+            // Demasiado estrecha: una barra que junta las vecinas
+            if (x0 < x_lleno) continue;
+            double xf = x1;
+            auto jt = it;
+            while (jt + 1 != tr->end() && x_de((jt + 1)->t0) < xf + 2 && x_de((jt + 1)->t1) - x_de((jt + 1)->t0) < 4) {
+                ++jt;
+                xf = x_de(jt->t1);
+            }
+            p.fillRect(QRectF(x0, ya, std::max(xf - x0, 1.5), yb - ya), borde.lighter(140));
+            x_lleno = xf + 1;
+            continue;
+        }
+        const double pico = std::min(4.0, 0.25 * (x1 - x0));
+        QPolygonF caja;
+        caja << QPointF(x0, ym) << QPointF(x0 + pico, ya) << QPointF(x1 - pico, ya) << QPointF(x1, ym)
+             << QPointF(x1 - pico, yb) << QPointF(x0 + pico, yb);
+        p.setPen(QPen(t.error() ? QColor(190, 40, 40) : borde, 1));
+        p.setBrush(t.error() ? roja : t.tipo == Trama::DIRECCION ? direccion : dato);
+        p.drawPolygon(caja);
+        p.setBrush(Qt::NoBrush);
+        // El valor, entero si cabe; si no, corto; si no, nada
+        const double hueco = x1 - x0 - 2 * pico - 2;
+        QString txt = d.escribe(t);
+        if (p.fontMetrics().horizontalAdvance(txt) > hueco) txt = d.escribe(t, true);
+        if (p.fontMetrics().horizontalAdvance(txt) <= hueco) {
+            p.setPen(palette().color(QPalette::Text));
+            p.drawText(QRectF(x0, ya, x1 - x0, yb - ya), Qt::AlignCenter, txt);
+        }
+    }
+    p.setRenderHint(QPainter::Antialiasing, false);
+}
+
 void VisorOndas::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
@@ -275,6 +380,30 @@ void VisorOndas::paintEvent(QPaintEvent*)
         p.setClipRect(QRect(ANCHO_NOMBRES, r.top(), ancho_ondas(), r.height()));
         if (h_->analogica(k)) pinta_analogica(p, k, r);
         else pinta_digital(p, k, r);
+        p.restore();
+        p.setPen(palette().color(QPalette::Midlight));
+        p.drawLine(0, r.bottom(), width(), r.bottom());
+    }
+    // Los decodificadores, debajo
+    for (int k = h_->n_sondas(); k < n_filas(); ++k) {
+        const QRect r = fila(k);
+        if (r.top() > height()) break;
+        int i, f;
+        fila_decodificada(k, i, f);
+        if (k == elegida_) p.fillRect(QRect(0, r.top(), ANCHO_NOMBRES, r.height()),
+                                      palette().color(QPalette::Highlight).lighter(170));
+        const Decodificacion& dc = (*dec_)[i];
+        p.setPen(dc.error().isEmpty() ? palette().color(QPalette::Text) : QColor(200, 40, 40));
+        p.drawText(QRect(6, r.top(), ANCHO_NOMBRES - 10, r.height()), Qt::AlignVCenter | Qt::AlignLeft,
+                   p.fontMetrics().elidedText(dc.decodificador().filas().value(f), Qt::ElideMiddle,
+                                              ANCHO_NOMBRES - 10));
+        p.save();
+        p.setClipRect(QRect(ANCHO_NOMBRES, r.top(), ancho_ondas(), r.height()));
+        if (!dc.error().isEmpty()) {
+            p.setPen(QColor(200, 40, 40));
+            p.drawText(QRect(ANCHO_NOMBRES + 6, r.top(), ancho_ondas() - 12, r.height()),
+                       Qt::AlignVCenter | Qt::AlignLeft, dc.error());
+        } else pinta_decodificada(p, k, r);
         p.restore();
         p.setPen(palette().color(QPalette::Midlight));
         p.drawLine(0, r.bottom(), width(), r.bottom());

@@ -149,6 +149,8 @@ qt_add_library(sesion STATIC
     src/historia_ondas.cpp
     src/disparo.h
     src/disparo.cpp
+    src/decodificadores.h
+    src/decodificadores.cpp
 )
 target_link_libraries(sesion PUBLIC transporte)
 
@@ -311,6 +313,7 @@ if(BUILD_TESTING)
     prueba(prueba_ilustracion tests/prueba_ilustracion.cpp pantalla)
     prueba(prueba_serie       tests/prueba_serie.cpp       pantalla)
     prueba(prueba_analizador  tests/prueba_analizador.cpp  pantalla)
+    prueba(prueba_decodificadores tests/prueba_decodificadores.cpp pantalla)
     prueba(prueba_vista3d tests/prueba_vista3d.cpp pantalla)
     prueba(prueba_biblioteca tests/prueba_biblioteca.cpp construccion)
     prueba(prueba_redes      tests/prueba_redes.cpp      construccion)
@@ -345,6 +348,8 @@ if(BUILD_TESTING)
     set_tests_properties(serie PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_test(NAME analizador COMMAND prueba_analizador)
     set_tests_properties(analizador PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_test(NAME decodificadores COMMAND prueba_decodificadores)
+    set_tests_properties(decodificadores PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # La vista 3D: sin Qt Quick 3D, o sin con qué dibujar, se salta el dibujo;
     # con MCU_SIM y MCU_SIM_SRC, además, la fresadora 3020 de verdad
     # mcu-sim-build: con MCU_SIM_SRC (la biblioteca y las placas de mcu-sim);

@@ -17,6 +17,7 @@
 //     doc/analisis_analizador_logico.md de mcu-sim), por placa o sistema, con
 //     la misma clave que las disposiciones: una lista de `--sonda`, en
 //     `analizador.sondas`, y si se captura completa, `analizador.completa`;
+//     y sus DECODIFICADORES (fase F), igual, en `analizador.decodificadores`;
 //   * y LAS DISPOSICIONES de la ilustración (plan §36): dónde se ha puesto
 //     cada placa, girada y escalada, y el lienzo, por placa o sistema. La
 //     clave dice el sistema y sus placas (`VistaIlustracion::clave_disposicion`);
@@ -63,6 +64,7 @@ struct Configuracion {
     QJsonObject disposiciones;
     // El analizador lógico: clave -> lista de sondas, en `analizador.sondas`
     QJsonObject sondas;
+    QJsonObject decodificadores;    // clave -> lista de «uart rx=PA2 baud=115200 8N1»...
     bool        captura_completa = false;
     // Lo que puede ocupar lo capturado en la ventana, en MB
     int         analizador_mb = 64;

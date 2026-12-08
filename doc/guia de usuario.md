@@ -387,6 +387,40 @@ ciclo de trabajo y los pulsos más corto y más largo. **«Exportar VCD…»** l
 guarda para GTKWave, Surfer o PulseView. Lo guardado ocupa como mucho 64 MB
 (`analizador.mb` en la configuración); pasado eso, se olvida lo más viejo.
 
+**Los decodificadores** leen UART, SPI e I²C sobre las sondas digitales y
+ponen cada byte en una fila propia, debajo de las ondas. Se escriben en la
+línea **«Decodificar»** y se añaden con el botón o con Intro:
+
+| Escribe | Qué lee |
+| :--- | :--- |
+| `uart rx=PA2 baud=115200 8N1` | Una línea UART: reposo alto, cada bit en su mitad. El formato, `8N1`, `7E1`, `8O2`... (de 5 a 9 bits, paridad N/E/O, 1 o 2 de parada); `inv` si la línea está invertida, `msb` si va primero el bit más alto |
+| `spi sclk=PA5 mosi=PA7 miso=PA6 cs=PA4 modo=0` | SPI: el reloj y MOSI y/o MISO, cada uno en su fila; `cs` es opcional (activo bajo; `csalto` si no). `modo` de 0 a 3 (CPOL y CPHA), `bits=8`, `lsb` |
+| `i2c scl=PB6 sda=PB7` | I²C: START (S), START repetido (Sr) y STOP (P) como marcas; la dirección de 7 bits con su R/W, en morado; cada byte con su ACK (A) o NACK (N) |
+
+Detrás de cualquiera, `ver=hex` (lo de siempre), `ascii`, `dec` o `bin` dice
+cómo se escribe cada byte. Las sondas que use y no estén en la lista se
+añaden solas: hay que capturarlas («Capturar», o se piden solas al arrancar).
+Cada byte es una caja con su valor si cabe; **roja** si algo no cuadra —la
+paridad, un bit de parada a 0 (error de trama), un NACK—; y donde hay más
+bytes que píxeles, una barra. Un clic en el nombre de la fila la elige: las
+medidas de abajo dicen entonces cuántas tramas hay en lo que se ve (o entre los
+cursores) y sus valores, y en un UART con errores, los baudios que dicen sus
+pulsos («¿baud=9600?»). Los cursores se pegan al principio y al final de una
+trama. **«Quitar»** con la fila de un decodificador elegida lo quita; y
+**«Exportar tramas…»** las guarda todas en CSV (fila, instantes, tipo, valor,
+texto, error). Se recuerdan por placa, como las sondas
+(`analizador.decodificadores`).
+
+`placas/protocolos_f407.xml` de `mcu-sim` tiene los tres a la vista, con el
+firmware que se elija: `vcp_demo` (UART en PA2), `spi_demo` (SPI en PA5, PA7 y
+PA6) o `i2c_demo` (I²C en PB6 y PB7, con una EEPROM).
+
+![La USART2 de vcp_demo, decodificada en ASCII: «vcp_demo listo»](img/analizador_uart.png)
+
+![El SPI de spi_demo: «SPI-CMSI» por MOSI, y cada byte negado por MISO](img/analizador_spi.png)
+
+![El I²C de i2c_demo: START, la EEPROM 0x50 W, el puntero 0x28 y «I2C!», STOP y la relectura](img/analizador_i2c.png)
+
 ## 5. Depurar con GDB o con STM32CubeIDE
 
 `mcu-sim` lleva dentro **un servidor de GDB**: el depurador se conecta a él

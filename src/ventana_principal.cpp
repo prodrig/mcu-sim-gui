@@ -158,6 +158,12 @@ void VentanaPrincipal::construye()
         statusBar()->showMessage(tr("la simulacion se ha parado en el disparo: t = %1 ms")
                                      .arg(double(tp) / 1e9, 0, 'f', 6));
     });
+    connect(analizador_, &Analizador::cambian_decodificadores, this, [this](const QStringList& l) {
+        if (ses_.placa().nombre.isEmpty()) return;
+        cfg_.decodificadores.insert(VistaIlustracion::clave_disposicion(ses_.placa()), QJsonArray::fromStringList(l));
+        QString e;
+        if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+    });
     connect(analizador_, &Analizador::cambian_sondas, this,
             [this](const QStringList& l, bool completa) {
                 if (ilus_) ilus_->pon_sondas(l);
@@ -583,6 +589,10 @@ void VentanaPrincipal::pon_placa()
         analizador_->pon_sondas(l);
         analizador_->pon_completa(cfg_.captura_completa);
         if (ilus_) ilus_->pon_sondas(l);
+        QStringList dl;
+        for (const QJsonValue& x : cfg_.decodificadores.value(VistaIlustracion::clave_disposicion(p)).toArray())
+            dl << x.toString();
+        analizador_->pon_decodificadores(dl);
     }
     const auto& h = ses_.hola();
     QString fw = h.value(QStringLiteral("firmware"));

@@ -15,6 +15,10 @@
 //   * una ANALÓGICA, como en un osciloscopio: en cada columna de píxeles, del
 //     mínimo al máximo de lo que cae en ella -sus tramos de la fase B2 ya
 //     evaluados- (fase D), con la escala de lo que se ve;
+//   * los DECODIFICADORES (fase F, decodificadores.h), cada uno en su fila
+//     debajo de las sondas: cada trama, una caja con su valor si cabe -roja
+//     con un error de paridad o de trama, o un NACK-; START y STOP, marcas;
+//     y donde hay más tramas que píxeles, una barra;
 //   * el DISPARO (fase D, disparo.h): una línea naranja con un triángulo en
 //     el eje, y el nivel de una analógica, punteado; con un retardo (dly),
 //     su condición en una línea naranja a trazos, unida al disparo abajo;
@@ -30,6 +34,7 @@
 
 #include <QWidget>
 
+#include "decodificadores.h"
 #include "historia_ondas.h"
 
 namespace mcusim {
@@ -40,6 +45,14 @@ public:
     explicit VisorOndas(QWidget* padre = nullptr);
 
     void pon_historia(const HistoriaOndas* h) { h_ = h; update(); }
+    // Fase F: los decodificadores, una fila por cada una de sus filas, debajo
+    // de las sondas. La fila k, desde n_sondas(), es de ellos
+    void pon_decodificaciones(const QVector<Decodificacion>* d) { dec_ = d; update(); }
+    int  n_filas() const;
+    // La fila k, si es de un decodificador: cuál y cuál de sus filas
+    bool fila_decodificada(int k, int& i, int& f) const;
+    // Las tramas de la fila k que caen en [t0, t1]; nullptr si no es de un decodificador
+    const QVector<Trama>* tramas(int k) const;
     // Lo que se ve, en ps
     double t0() const { return t0_; }
     double t1() const { return t0_ + ancho_; }
@@ -71,6 +84,7 @@ public:
     static constexpr int ALTO_EJE = 24;
     static constexpr int ALTO_DIGITAL = 26;
     static constexpr int ALTO_ANALOGICA = 70;
+    static constexpr int ALTO_DECODIFICADA = 26;
     double x_de(double t_ps) const;
     double t_de(double x) const;
     int    fila_en(int y) const;      // -1 si en ninguna
@@ -98,9 +112,11 @@ private:
     void pinta_eje(QPainter& p);
     void pinta_digital(QPainter& p, int k, const QRect& r);
     void pinta_analogica(QPainter& p, int k, const QRect& r);
+    void pinta_decodificada(QPainter& p, int k, const QRect& r);
     double pega(int k, double t) const;
 
     const HistoriaOndas* h_ = nullptr;
+    const QVector<Decodificacion>* dec_ = nullptr;
     double t0_ = 0, ancho_ = 1e9;          // 1 ms
     bool   seguir_ = true;
     double ca_ = -1, cb_ = -1;
