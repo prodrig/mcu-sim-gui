@@ -35,7 +35,9 @@ La **contraparte de visualización gráfica de
 > —`T_CAPTURA` las pide, con la sintaxis de la `--sonda` de `mcu-sim`, y
 > `T_CAMBIOS` trae cada flanco en su picosegundo, con huecos dichos o con la
 > simulación esperando a la ventana— y `Sesion` lo entrega en `cambios()`
-> (`doc/protocolo.md` §4.1 y §4.2). El visor de ondas es la fase C.
+> (`doc/protocolo.md` §4.1 y §4.2). Desde la **fase B2**, una analógica llega
+> en tramos: la exponencial de un condensador una vez, no una muestra por
+> microsegundo, y lo que no tiene ley en rectas. El visor de ondas es la fase C.
 
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.

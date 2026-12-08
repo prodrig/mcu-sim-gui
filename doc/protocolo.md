@@ -174,6 +174,7 @@ Y lo que se ha añadido **sin subir la versión**, porque una ventana o un
 | 2026-10-31 | `T_IMAGEN_RECT`, los trozos de una imagen, solo para una GUI que dice `imagen_parcial=1` en `T_VERSION` (§4.1) |
 | 2026-11-03 | `<vista3d>` en `T_PLACA`, la forma en 3D de una placa, y la imagen `alturas` de una `Pieza` (abajo) |
 | 2026-12-08 | `T_CAPTURA` y `T_CAMBIOS`, las sondas del analizador lógico: cada cambio con su instante (§4.1 y §4.2). Un `mcu-sim` anterior salta el `T_CAPTURA` y no manda nunca `T_CAMBIOS` |
+| 2026-12-08 | (fase B2, el mismo día) los tramos de `T_CAMBIOS`: la clase pasa a 3 bits —`sonda·8 + clase`— para la RECTA y la EXPONENCIAL. No hubo un `mcu-sim` publicado con la de 2 bits |
 
 Las dos se hablan: una ventana de la 2 con un `mcu-sim` de la 1 elige la 1, y
 un `mcu-sim` de la 2 con una ventana de la 1 le manda un sistema con la raíz
@@ -567,8 +568,17 @@ detrás `n` registros en orden de tiempo:
 | Campo | Qué |
 | :--- | :--- |
 | `varint dt` | picosegundos desde el registro anterior; el primero, desde `t_desde_ps` |
-| `varint sonda·4 + clase` | la sonda k es la línea k de `T_CAPTURA`; clase 0 = 0, 1 = 1, 2 = Z (el nodo flota), 3 = analógica |
-| `float` | solo con la clase 3: el valor |
+| `varint sonda·8 + clase` | la sonda k es la línea k de `T_CAPTURA`; la clase, abajo |
+| `float`… | lo que lleve la clase |
+
+| Clase | Qué | Detrás |
+| :--- | :--- | :--- |
+| 0, 1 | una digital a 0 o a 1 | nada |
+| 2 | Z: el nodo flota | nada |
+| 3 | ESCALÓN: una analógica que vale esto hasta su registro siguiente | `float` valor |
+| 4 | RECTA (fase B2): se ha llegado aquí en línea recta desde el **punto** del registro anterior de la sonda —su instante y su valor en él— | `float` valor aquí |
+| 5 | EXPONENCIAL (fase B2): desde aquí, `v = v_inf + (v0 − v_inf)·e^(−(t − aquí)/τ)`, hasta el registro siguiente de la sonda | `float` v0, `float` v_inf, `float` τ en segundos |
+| 6, 7 | sin usar: un `T_CAMBIOS` con una es un error | |
 
 (`varint`: LEB128 sin signo, 7 bits por byte, el bajo primero.) Un flanco
 digital son unos 3 bytes. Las reglas:
@@ -581,6 +591,13 @@ digital son unos 3 bytes. Las reglas:
 * **lo que no cambia no se manda**: una digital que vuelve a dar lo mismo, o
   una analógica que se mueve menos que su **banda muerta** (1 mV en un nodo, la
   milésima de la escala en un observable, si `T_CAPTURA` no dice otra);
+* **los tramos** (fase B2): una analógica de **nodo** va a escalones. Una de
+  **observable** cuya pieza sabe su ley —la carga de un condensador— manda la
+  ley, una EXPONENCIAL, en el instante en que empieza, y otra cuando la curva
+  se aparta más que su banda muerta: no una por muestra. Una de observable sin
+  ley se manda en RECTAS: las muestras se juntan en tramos que no se apartan
+  de ninguna más que su banda muerta, y el tramo abierto se cierra en cada
+  `T_CAMBIOS`. Con banda 0, a escalones, cada cambio;
 * `captura` es el `id` del `T_CAPTURA`: la ventana sabe de cuál es cada uno;
 * un **hueco** —`hueco_hasta_ps > hueco_desde_ps`— dice que en ese trozo se
   tiró lo que pasó (abajo), y en `hueco_hasta_ps` viene un registro por sonda

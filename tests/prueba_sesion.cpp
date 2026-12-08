@@ -504,6 +504,28 @@ int main(int argc, char** argv)
         comprueba(problemas.size() == 2 && problemas[0].contains("T_CAMBIOS") &&
                       problemas[0].contains("no mide lo que dice"),
                   "y los malos, con un problema() que lo dice");
+        // Fase B2: una recta y una exponencial
+        {
+            std::string rg;
+            uint64_t t2 = 40000;
+            pon_cambio(rg, t2, Cambio{41000, 1, CC_RECTA, 1.25f});
+            Cambio e{42000, 1, CC_EXPONENCIAL, 1.25f};
+            e.v_inf = 3.3f;
+            e.tau_s = 1e-3f;
+            pon_cambio(rg, t2, e);
+            m.manda(T_CAMBIOS, bytes(CabCambios{40000, 50000, 0, 0, 41, 2}) + rg);
+            // y una clase que no existe
+            std::string malo;
+            pon_varint(malo, 1000);
+            pon_varint(malo, (1u << 3) | 6u);
+            m.manda(T_CAMBIOS, bytes(CabCambios{50000, 60000, 0, 0, 41, 1}) + malo);
+        }
+        comprueba(espera([&] { return problemas.size() == 3; }) && ll.size() == 3 &&
+                      ll[2].r.size() == 2 && ll[2].r[0].clase == CC_RECTA && ll[2].r[0].valor == 1.25f &&
+                      ll[2].r[1].clase == CC_EXPONENCIAL && ll[2].r[1].valor == 1.25f &&
+                      ll[2].r[1].v_inf == 3.3f && ll[2].r[1].tau_s == 1e-3f && ll[2].r[1].t_ps == 42000,
+                  "fase B2: una RECTA con su valor y una EXPONENCIAL con v0, v_inf y tau; una clase "
+                  "que no existe (6) no se lee");
         comprueba(s.captura(42, {}) && m.espera_leidos(4) && m.leido[3].tipo == T_CAPTURA &&
                       m.leido[3].cuerpo.size() == int(sizeof c),
                   "en marcha, captura() sin sondas: un T_CAPTURA solo con la cabecera, que la apaga");
