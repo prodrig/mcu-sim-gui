@@ -93,6 +93,7 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     patron_ = new QLineEdit(this);
     patron_->setObjectName(QStringLiteral("disparo_patron"));
     patron_->setPlaceholderText(tr("ck=1 rst=0 dir=X"));
+    patron_->setMinimumWidth(140);
     patron_->setToolTip(tr("Cada digital a 0, a 1 o X (no importa); dispara cuando empieza a cumplirse"));
     retardo_ = new QLineEdit(this);
     retardo_->setObjectName(QStringLiteral("disparo_retardo"));
@@ -117,6 +118,10 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     marcha_->setObjectName(QStringLiteral("disparo_marcha"));
     marcha_->setCheckable(true);
     marcha_->setToolTip(tr("En marcha, busca el disparo; parado, la vista se queda quieta"));
+    para_ = new QCheckBox(tr("Parar la simulación"), this);
+    para_->setObjectName(QStringLiteral("disparo_para"));
+    para_->setToolTip(tr("El modelo se pone en pausa en el disparo -el efectivo, con su dly-, "
+                         "en su mismo picosegundo. Uno cada vez que se arma: «En marcha» lo vuelve a armar"));
     estado_ = new QLabel(this);
     estado_->setObjectName(QStringLiteral("disparo_estado"));
     fila_d->addWidget(new QLabel(tr("Disparo:"), this));
@@ -129,8 +134,11 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     fila_d->addWidget(modo_disparo_);
     fila_d->addWidget(antes_);
     fila_d->addWidget(marcha_);
-    fila_d->addWidget(estado_, 1);
+    fila_d->addWidget(para_);
+    fila_d->addStretch(1);
     v->addLayout(fila_d);
+    // Lo que dice el disparo, en su linea: con el modelo detras, no cabe al lado
+    v->addWidget(estado_);
 
     visor_ = new VisorOndas(this);
     visor_->pon_historia(&h_);
@@ -176,6 +184,7 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
         modo_disparo_->setEnabled(t != Disparo::LIBRE);
         antes_->setEnabled(t != Disparo::LIBRE);
         marcha_->setEnabled(t != Disparo::LIBRE);
+        para_->setEnabled(t != Disparo::LIBRE);
         // Un nivel: por encima o por debajo
         const int i = sentido_->currentIndex();
         const QSignalBlocker b(sentido_);
@@ -203,7 +212,14 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     });
     connect(marcha_, &QPushButton::toggled, this, [this](bool si) {
         if (si) arma();
-        else disparador_.para();
+        else {
+            disparador_.para();
+            arma_modelo();
+        }
+        pinta_estado();
+    });
+    connect(para_, &QCheckBox::toggled, this, [this] {
+        arma_modelo();
         pinta_estado();
     });
     cambia();
@@ -251,6 +267,40 @@ void Analizador::pon_antes(int por_ciento) { antes_->setValue(por_ciento); }
 void Analizador::pon_en_marcha(bool si) { marcha_->setChecked(si); }
 bool Analizador::en_marcha() const { return disparador_.en_marcha(); }
 
+void Analizador::pon_parar(bool si) { para_->setChecked(si); }
+bool Analizador::parar() const { return para_->isChecked(); }
+
+// Fase E: el disparo, también al modelo, si se quiere parar la simulación y
+// hay disparo en marcha; si no, se desarma la que hubiera
+void Analizador::arma_modelo()
+{
+    error_para_.clear();
+    const bool quiere = para_->isChecked() && disparador_.disparo().tipo != Disparo::LIBRE &&
+                        disparador_.en_marcha() && modelo_ && h_.n_sondas() > 0;
+    proto::CabParaSi c{};
+    QVector<proto::PatronParaSi> p;
+    if (quiere && para_si_de(h_, disparador_.disparo(), ++id_para_, c, p, &error_para_)) {
+        parada_tc_ = parada_tp_ = -1;
+        para_armada_ = true;
+        emit pide_parada(c, p);
+        return;
+    }
+    if (para_armada_) {
+        para_si_de(h_, Disparo{}, ++id_para_, c, p);
+        para_armada_ = false;
+        emit pide_parada(c, p);
+    }
+}
+
+void Analizador::parada_del_modelo(quint32 id, quint64 t_condicion_ps, quint64 t_parada_ps)
+{
+    if (id != id_para_) return;
+    para_armada_ = false;
+    parada_tc_ = double(t_condicion_ps);
+    parada_tp_ = double(t_parada_ps);
+    pinta_estado();
+}
+
 void Analizador::rellena_sondas_disparo()
 {
     const QString antes = sonda_disparo_->currentText();
@@ -278,6 +328,7 @@ void Analizador::arma()
             marcha_->setText(tr("Parado"));
         }
         seguir_->setEnabled(true);
+        arma_modelo();
         pinta_estado();
         return;
     }
@@ -290,6 +341,7 @@ void Analizador::arma()
     }
     disparador_.arma(h_.vacia() ? double(h_.t_inicio()) : double(h_.t_hasta()));
     visor_->pon_disparo(-1);
+    arma_modelo();
     mira_disparo();
 }
 
@@ -342,6 +394,12 @@ void Analizador::pinta_estado()
         t = tr("Sin disparo: lo ultimo");
     else if (disparador_.en_marcha()) t = tr("Esperando el disparo...");
     else t = tr("Parado");
+    // Fase E: lo del modelo, detrás
+    if (!error_para_.isEmpty()) t += tr(" · no se puede parar la simulación: %1").arg(error_para_);
+    else if (parada_tp_ >= 0)
+        t += tr(" · simulación parada en %1").arg(VisorOndas::tiempo(parada_tp_)) +
+             (parada_tp_ > parada_tc_ ? tr(" (condición en %1)").arg(VisorOndas::tiempo(parada_tc_)) : QString());
+    else if (para_armada_) t += tr(" · parará la simulación");
     estado_->setText(t);
 }
 
@@ -395,7 +453,12 @@ void Analizador::pon_candidatos(const QStringList& c)
     modelo_completa_->setStringList(c);
 }
 
-void Analizador::pon_modelo(bool si) { capturar_->setEnabled(si); }
+void Analizador::pon_modelo(bool si)
+{
+    capturar_->setEnabled(si);
+    modelo_ = si;
+    if (!si) para_armada_ = false;
+}
 
 void Analizador::pinta_lista()
 {

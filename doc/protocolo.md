@@ -175,6 +175,7 @@ Y lo que se ha añadido **sin subir la versión**, porque una ventana o un
 | 2026-11-03 | `<vista3d>` en `T_PLACA`, la forma en 3D de una placa, y la imagen `alturas` de una `Pieza` (abajo) |
 | 2026-12-08 | `T_CAPTURA` y `T_CAMBIOS`, las sondas del analizador lógico: cada cambio con su instante (§4.1 y §4.2). Un `mcu-sim` anterior salta el `T_CAPTURA` y no manda nunca `T_CAMBIOS` |
 | 2026-12-08 | (fase B2, el mismo día) los tramos de `T_CAMBIOS`: la clase pasa a 3 bits —`sonda·8 + clase`— para la RECTA y la EXPONENCIAL. No hubo un `mcu-sim` publicado con la de 2 bits |
+| 2026-12-08 | (fase E del analizador) `T_AVANZA`, `T_PARA_SI` y `T_DISPARO`: avanzar un tiempo o hasta un instante con cualquier ritmo, y parar la simulación donde las sondas cumplen algo (§4.1 y §4.2). Un `mcu-sim` anterior los salta: no avanza ni se para, y no manda nunca `T_DISPARO` |
 
 Las dos se hablan: una ventana de la 2 con un `mcu-sim` de la 1 elige la 1, y
 un `mcu-sim` de la 2 con una ventana de la 1 le manda un sistema con la raíz
@@ -618,6 +619,15 @@ instantáneas. **Si la ventana no lee**, lo dice el modo del `T_CAPTURA`:
 La ventana lo lee con `lee_cambios()` de `src/proto_io.h` —el mismo código que
 lo escribe, `pon_cambio()`— y `Sesion` lo entrega en `cambios()`.
 
+**`T_DISPARO`** (`0x0019`, añadido el 2026-12-08 sin subir la versión: no
+llega nunca sin un `T_PARA_SI` que lo pida) — `Disparado` (24 bytes: el `id`
+del `T_PARA_SI`, `t_condicion_ps` y `t_parada_ps`). La simulación se ha puesto
+en pausa porque se cumplió la condición de `T_PARA_SI` (§4.2): en
+`t_condicion_ps` se cumplió, y en `t_parada_ps` —su retardo después, o en
+cuanto se vio si ya había pasado— se paró. Va detrás de los `T_CAMBIOS` hasta
+la pausa y delante del `T_ESTADO` con `F_PAUSADA`. `Sesion` lo entrega en
+`disparo()`.
+
 ### 4.2 De la pantalla al modelo
 
 Las atiende el **enlace** (`parts/enlace_gui.h` en `mcu-sim`), un `SC_THREAD`
@@ -693,6 +703,54 @@ haber corrido o no al pararse —SystemC no ordena procesos del mismo instante�
 lo verá el paso siguiente. Pararse no cambia el orden de nada: en
 `make gui-control`, lo simulado a pasos sale idéntico a lo simulado de un
 tirón.
+
+**`T_AVANZA`** (`0x800B`, añadido el 2026-12-08 sin subir la versión: la fase
+E del analizador) — `Avanza` (16 bytes: `ps`, `modo` y relleno). Lo mismo que
+`T_PASO`, en picosegundos y **con cualquier ritmo**, en pausa o en marcha: con
+`AV_DURANTE`, avanza `ps` desde ahora —o desde el final del avance en curso— y
+se pone en pausa **exactamente** allí; con `AV_HASTA`, hasta el instante
+absoluto `ps`. Uno hasta un instante que ya ha pasado deja la simulación en
+pausa donde está, con un `T_AVISO`; uno que no mide 16 bytes o con otro modo,
+un `T_AVISO`, y se ignora. `T_PAUSA` lo cancela. **Antes de `T_ARRANCA`** se
+guarda el último, y vale desde t = 0. La ventana lo usa en «Paso» cuando el
+ritmo no es a demanda.
+
+**`T_PARA_SI`** (`0x800C`, añadido el 2026-12-08 sin subir la versión) —
+`CabParaSi` (32 bytes: `id`, `tipo`, `sentido`, `sonda`, `nivel`, `n` y
+`retardo_ps`) y detrás `n` × `PatronParaSi` (`sonda`, `valor`). **Parar la
+simulación donde las sondas cumplen algo**, como el disparo de la pestaña
+«Analizador», sobre las sondas de la captura en curso por su número —el de su
+línea en `T_CAPTURA`—:
+
+| `tipo` | Qué | Con |
+| :--- | :--- | :--- |
+| `PS_FLANCO` (1) | la `sonda` sube (`PS_SUBE`), baja (`PS_BAJA`) o cualquiera (`PS_AMBOS`): una digital, de 0 a 1 o de 1 a 0; una analógica, cruzando `nivel` | `sonda`, `sentido`, `nivel` |
+| `PS_NIVEL` (2) | la `sonda` está por encima (`PS_SUBE`) o por debajo (`PS_BAJA`) de `nivel` —una digital, a 1 o a 0—; si ya lo está al armarla, ahora | `sonda`, `sentido`, `nivel` |
+| `PS_PATRON` (3) | las `n` digitales del patrón, cada una a su `valor` (0 o 1), cuando empieza a cumplirse | el patrón |
+| `PS_NADA` (0) | desarma la que hubiera | |
+
+Las reglas:
+
+* el modelo se pone en **pausa** `retardo_ps` después del instante en que se
+  cumple —en ese mismo picosegundo, si es 0— y lo dice con `T_DISPARO` (§4.1) y
+  un `T_ESTADO` `F_PAUSADA`. Se sigue con `T_SIGUE` o con `T_AVANZA`;
+* el instante es el de verdad, no el de lo comprimido de `T_CAMBIOS`: el del
+  cambio en un nodo; en un observable, el que hay entre dos muestras —el de
+  su ley si la tiene (el cruce de una exponencial, al picosegundo), o en
+  recta—. Si con el retardo ya ha pasado cuando se ve, se para entonces;
+* es **de un disparo**: para otro, otro `T_PARA_SI`. Otro `T_PARA_SI` la
+  reemplaza; un **`T_CAPTURA` nuevo la desarma** —las sondas son otras—, con un
+  `T_AVISO`;
+* si no vale —sin captura, una sonda que no está, un sentido o un tipo que no
+  existen, un patrón con una analógica o con un valor que no es 0 ni 1, un
+  cuerpo que no mide lo que dice—, un `T_AVISO` dice por qué y no se arma
+  nada. Si vale, un `T_AVISO` de `N_INFO` («T_PARA_SI 7: flanco»);
+* **antes de `T_ARRANCA`** se guarda el último, y se arma con la captura
+  inicial: puede parar en el primer picosegundo.
+
+La ventana lo manda con «Parar la simulación» en la pestaña «Analizador», cada
+vez que el disparo se arma. Se prueba en `make gui-disparo` de `mcu-sim`
+(`verif/gui/disparo.py`) y en `prueba_analizador` A8 de esta ventana.
 
 **`T_PARA`** es un final ordenado: el modelo llama a `sc_stop()` —desde la pausa
 también—, da su resumen de siempre por la consola y manda lo que tenga

@@ -194,6 +194,47 @@ double busca_patron(const HistoriaOndas& h, const Disparo& d, double desde, doub
 
 } // namespace
 
+bool para_si_de(const HistoriaOndas& h, const Disparo& d, quint32 id, proto::CabParaSi& c,
+                QVector<proto::PatronParaSi>& patron, QString* error)
+{
+    c = proto::CabParaSi{id, proto::PS_NADA, proto::PS_SUBE, 0u, 0.f, 0u,
+                         quint64(std::max(d.retardo_ps, 0.0))};
+    patron.clear();
+    if (d.tipo == Disparo::LIBRE) return true;
+    if (d.tipo == Disparo::PATRON) {
+        if (d.patron.isEmpty()) {
+            if (error) *error = QStringLiteral("el patron no dice ninguna sonda a 0 o a 1");
+            return false;
+        }
+        for (const auto& x : d.patron) {
+            const int k = sonda_de(h, x.first);
+            if (k < 0) {
+                if (error) *error = QStringLiteral("«%1» no se captura").arg(x.first);
+                return false;
+            }
+            if (h.analogica(k)) {
+                if (error) *error = QStringLiteral("«%1» es analogica: el patron es de digitales").arg(x.first);
+                return false;
+            }
+            patron.append(proto::PatronParaSi{quint32(k), quint32(x.second)});
+        }
+        c.tipo = proto::PS_PATRON;
+        c.n = quint32(patron.size());
+        return true;
+    }
+    const int k = sonda_de(h, d.sonda);
+    if (k < 0) {
+        if (error) *error = QStringLiteral("«%1» no se captura").arg(d.sonda);
+        return false;
+    }
+    c.tipo = d.tipo == Disparo::FLANCO ? proto::PS_FLANCO : proto::PS_NIVEL;
+    c.sentido = d.sentido == Disparo::BAJA ? proto::PS_BAJA
+              : d.sentido == Disparo::AMBOS && d.tipo == Disparo::FLANCO ? proto::PS_AMBOS : proto::PS_SUBE;
+    c.sonda = quint32(k);
+    c.nivel = float(d.nivel);
+    return true;
+}
+
 double busca_disparo(const HistoriaOndas& h, const Disparo& d, double desde, double hasta)
 {
     if (hasta < desde) return -1;

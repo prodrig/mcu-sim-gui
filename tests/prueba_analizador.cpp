@@ -38,13 +38,20 @@
 //       disparo efectivo un dly despues de la condicion en los modos unico y
 //       normal -tambien cuando el dly pasa de lo que ha llegado-, la pestaña
 //       con «rst=1 dly=1ms» y la condicion a trazos en el visor;
+//   A14 (fase E) el disparo como condicion de parada para el modelo: las
+//       sondas por su numero en lo capturado, lo que no se puede, y la
+//       pestaña con «Parar la simulacion» que lo pide al armarse, lo desarma
+//       al quitarlo y dice donde se paro;
 //   A8  con MCU_SIM y MCU_SIM_SRC (si no, se salta): la ventana entera contra
 //       el mcu-sim de verdad y placas/sondas_demo.xml -un reloj, un contador,
 //       el condensador del reset y un LED-, con las sondas pedidas desde la
 //       pestaña antes de arrancar: llegan las cinco, la del condensador como
 //       una exponencial, y ck mide 100 kHz; con un disparo normal en qd
 //       armado antes de arrancar, la vista alrededor de su ultima subida, y
-//       el cruce de 3 V de la exponencial de CR.tension. Con MCU_SIM_GUI_CAPTURAS, la
+//       el cruce de 3 V de la exponencial de CR.tension; y (fase E) otra
+//       ejecucion con «Parar la simulacion» en el patron qa=1 qd=1 con
+//       dly=7us: el modelo se pone en pausa justo en el disparo efectivo, el
+//       mismo que encuentra la pestaña. Con MCU_SIM_GUI_CAPTURAS, la
 //       pestaña en un PNG.
 // =============================================================================
 #include <QApplication>
@@ -58,6 +65,7 @@
 #include <QMouseEvent>
 #include <QProcess>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QWheelEvent>
@@ -715,6 +723,84 @@ int main(int argc, char** argv)
     }
 
     // -------------------------------------------------------------------------
+    std::printf("A14 El disparo para el modelo: Parar la simulacion\n");
+    {
+        HistoriaOndas h;
+        h.empieza(20, {"ck", "qa", "qd", "CR.tension:analogica"});
+        Disparo d;
+        proto::CabParaSi c{};
+        QVector<proto::PatronParaSi> p;
+        QString e;
+        d.tipo = Disparo::PATRON;
+        Disparo::lee_patron("qa=1 qd=0 dly=7us", d.patron, nullptr, &d.retardo_ps);
+        const bool b1 = para_si_de(h, d, 5, c, p, &e);
+        comprueba(b1 && c.id == 5 && c.tipo == proto::PS_PATRON && c.n == 2 && p.size() == 2 && p[0].sonda == 1 &&
+                      p[0].valor == 1 && p[1].sonda == 2 && p[1].valor == 0 && c.retardo_ps == 7000000,
+                  "el patron qa=1 qd=0 dly=7us: las sondas 1 y 2, a 1 y a 0, con 7 us de retardo");
+        d.tipo = Disparo::FLANCO;
+        d.sonda = "CR.tension";
+        d.sentido = Disparo::BAJA;
+        d.nivel = 3.0;
+        d.retardo_ps = 0;
+        const bool b2 = para_si_de(h, d, 6, c, p, &e);
+        comprueba(b2 && c.tipo == proto::PS_FLANCO && c.sonda == 3 && c.sentido == proto::PS_BAJA && c.nivel == 3.f &&
+                      p.isEmpty() && c.retardo_ps == 0,
+                  "un flanco de bajada de CR.tension por 3 V: la sonda 3");
+        d.tipo = Disparo::NIVEL;
+        d.sentido = Disparo::AMBOS;
+        const bool b3 = para_si_de(h, d, 7, c, p, &e);
+        d.sonda = "no_esta";
+        const bool b4 = para_si_de(h, d, 8, c, p, &e);
+        const QString e4 = e;
+        d.tipo = Disparo::PATRON;
+        d.patron = {{"CR.tension", 1}};
+        const bool b5 = para_si_de(h, d, 9, c, p, &e);
+        comprueba(b3 && !b4 && e4.contains("no_esta") && !b5 && e.contains("analogica"),
+                  "un nivel; una sonda que no se captura y un patron con una analogica, no");
+        const bool b6 = para_si_de(h, Disparo{}, 10, c, p, &e);
+        comprueba(b6 && c.tipo == proto::PS_NADA, "sin disparo, PS_NADA: la desarma");
+
+        Analizador an;
+        an.resize(1000, 400);
+        an.pon_sondas({"ck", "qa", "qd"});
+        an.pon_modelo(true);
+        an.empieza(21);
+        QVector<proto::CabParaSi> pedidas;
+        QObject::connect(&an, &Analizador::pide_parada,
+                         [&](const proto::CabParaSi& x, const QVector<proto::PatronParaSi>&) { pedidas << x; });
+        Disparo f;
+        f.tipo = Disparo::FLANCO;
+        f.sonda = "qd";
+        f.retardo_ps = 3 * US;
+        an.pon_modo_disparo(Disparador::UNICO);
+        an.pon_disparo(f);
+        const int sin = pedidas.size();
+        an.pon_parar(true);
+        comprueba(sin == 0 && pedidas.size() == 1 && pedidas[0].tipo == proto::PS_FLANCO && pedidas[0].sonda == 2 &&
+                      pedidas[0].retardo_ps == 3000000 && an.parada_armada() &&
+                      an.estado_disparo().contains(QString::fromUtf8("parará la simulación")),
+                  "sin «Parar la simulacion», nada al modelo; con el, el flanco de qd (la 2), con su dly");
+        an.parada_del_modelo(pedidas[0].id, 10 * US, 13 * US);
+        comprueba(!an.parada_armada() &&
+                      an.estado_disparo().contains(QString::fromUtf8("simulación parada en 13 µs (condición en 10 µs)")),
+                  "el modelo se para: lo dice, con la condicion: " + an.estado_disparo().toStdString());
+        an.pon_en_marcha(false);
+        an.pon_en_marcha(true);
+        comprueba(pedidas.size() == 2 && pedidas[1].id != pedidas[0].id && an.parada_armada(),
+                  "«En marcha» lo vuelve a armar, con otro id");
+        an.pon_parar(false);
+        comprueba(pedidas.size() == 3 && pedidas[2].tipo == proto::PS_NADA && !an.parada_armada(),
+                  "y quitar «Parar la simulacion» lo desarma");
+        an.pon_parar(true);
+        f.tipo = Disparo::PATRON;
+        f.patron = {{"no_esta", 1}};
+        an.pon_disparo(f);
+        comprueba(an.estado_disparo().contains(QString::fromUtf8("no se puede parar la simulación")) &&
+                      !an.parada_armada(),
+                  "con una sonda que no se captura, lo dice y no arma nada: " + an.estado_disparo().toStdString());
+    }
+
+    // -------------------------------------------------------------------------
     std::printf("A8 La ventana entera contra mcu-sim\n");
     const QString sim = qEnvironmentVariable("MCU_SIM"), src = qEnvironmentVariable("MCU_SIM_SRC");
     if (sim.isEmpty() || src.isEmpty()) {
@@ -784,6 +870,62 @@ int main(int argc, char** argv)
             an->visor()->pon_cursores(10 * US, 30 * US);
             an->grab().save(qEnvironmentVariable("MCU_SIM_GUI_CAPTURAS") + "/analizador_demo.png");
         }
+
+        // Fase E: otra ejecucion, que se para en el disparo
+        Configuracion c2;
+        c2.puerto = 0;
+        c2.ritmo = QStringLiteral("libre");
+        c2.sondas.insert("placa sondas-demo", QJsonArray::fromStringList({"ck", "qa", "qd"}));
+        VentanaPrincipal v2(c2);
+        v2.resize(1100, 800);
+        v2.show();
+        QProcess p2;
+        p2.setWorkingDirectory(src);
+        p2.start(sim, {"placas/sondas_demo.xml", "--gui", v2.destino_gui()});
+        auto* arr2 = v2.findChild<QPushButton*>("arrancar");
+        espera([&] { return arr2 && arr2->isEnabled(); }, 20000);
+        auto* an2 = v2.analizador();
+        an2->visor()->pon_vista(0, 40 * US);
+        Disparo pq;
+        pq.tipo = Disparo::PATRON;
+        Disparo::lee_patron("qa=1 qd=1 dly=7us", pq.patron, nullptr, &pq.retardo_ps);
+        an2->pon_modo_disparo(Disparador::UNICO);
+        an2->pon_antes(50);
+        an2->pon_parar(true);
+        an2->pon_disparo(pq);
+        comprueba(an2->parada_armada(), "con «Parar la simulacion», armado antes de arrancar");
+        double tpm = -1, tcm = -1;
+        QObject::connect(&v2.sesion(), &Sesion::disparo, [&](quint32, quint64 c, quint64 p) { tcm = double(c); tpm = double(p); });
+        arr2->click();
+        auto* pausa2 = v2.findChild<QPushButton*>("pausa");
+        const bool paro = espera([&] { return tpm >= 0 && v2.sesion().pausada(); }, 20000);
+        espera([&] { return an2->visor()->disparo() >= 0; }, 3000);
+        comprueba(paro && tpm == tcm + 7 * US && pausa2 && pausa2->text() == "Sigue",
+                  "el modelo se pone en pausa 7 us despues de que qa=1 qd=1: condicion en " +
+                      VisorOndas::tiempo(tcm).toStdString() + ", pausa en " + VisorOndas::tiempo(tpm).toStdString());
+        comprueba(an2->visor()->disparo() == tpm && an2->disparador().t_condicion() == tcm &&
+                      double(an2->historia().t_hasta()) == tpm &&
+                      an2->estado_disparo().contains(QString::fromUtf8("simulación parada en")),
+                  "y la pestaña encuentra el mismo disparo, con lo capturado justo hasta alli: " +
+                      an2->estado_disparo().toStdString());
+        if (qEnvironmentVariableIsSet("MCU_SIM_GUI_CAPTURAS")) {
+            an2->visor()->pon_vista(tpm - 20 * US, tpm + 20 * US);
+            auto* tabs2 = v2.findChild<QTabWidget*>("abajo");
+            tabs2->setCurrentWidget(an2);
+            an2->resize(1100, 420);
+            an2->grab().save(qEnvironmentVariable("MCU_SIM_GUI_CAPTURAS") + "/analizador_parada.png");
+        }
+        auto* paso2 = v2.findChild<QPushButton*>("paso");
+        auto* ms2 = v2.findChild<QSpinBox*>("paso_ms");
+        if (ms2) ms2->setValue(1);
+        const double antes_paso = double(an2->historia().t_hasta());
+        if (paso2 && paso2->isEnabled()) paso2->click();
+        espera([&] { return double(an2->historia().t_hasta()) >= antes_paso + 1e9 && v2.sesion().pausada(); }, 20000);
+        comprueba(paso2 && double(an2->historia().t_hasta()) == antes_paso + 1e9,
+                  "y «Paso» con ritmo libre (T_AVANZA): 1 ms justo, y otra vez en pausa");
+        auto* parar2 = v2.findChild<QPushButton*>("parar");
+        if (parar2) parar2->click();
+        espera([&] { return p2.state() == QProcess::NotRunning; }, 20000);
     }
 
     return resultado();

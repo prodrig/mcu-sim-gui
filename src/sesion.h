@@ -41,6 +41,8 @@
 // Y desde la fase 6, el control (`doc/protocolo.md` §4.2):
 //
 //   `arranca(ritmo, factor, ventana)` -> T_ARRANCA con su contenido;
+//   `avanza(ps)` y `para_si()` -> T_AVANZA y T_PARA_SI (fase E del analizador),
+//   y T_DISPARO -> `disparo()`;
 //   `pausa()`, `sigue()`, `paso(ns)` y `para()` -> T_PAUSA, T_SIGUE, T_PASO y
 //                    T_PARA. `para()` vale antes de arrancar y en marcha;
 //   `pausada()`   -> lo que dijo el último T_ESTADO. La pausa la decide el
@@ -121,6 +123,13 @@ public:
     // T_PASO: solo en marcha y con ritmo a demanda; avanza `ns` simulados y
     // vuelve a la pausa.
     bool paso(quint64 ns);
+    // T_AVANZA (fase E del analizador): `ps` picosegundos, o hasta el
+    // instante `ps` si `hasta`, y a la pausa; con cualquier ritmo, en pausa o
+    // en marcha, y antes de arrancar (vale desde t = 0)
+    bool avanza(quint64 ps, bool hasta = false);
+    // T_PARA_SI (fase E): la condición de parada sobre las sondas de la
+    // captura en curso; PS_NADA la desarma. Antes de arrancar o en marcha
+    bool para_si(const proto::CabParaSi& c, const QVector<proto::PatronParaSi>& patron = {});
     quint32 ritmo() const { return ritmo_; }
     bool    pausada() const { return fase_ == proto::F_PAUSADA; }
     // Con `--stopped-core-stops-sim` y un núcleo parado por el depurador, el
@@ -176,6 +185,8 @@ signals:
     void muestra(quint16 id_obs, float valor);
     void aviso(quint32 nivel, quint64 t_sim_ns, const QString& origen, const QString& texto);
     void estado_modelo(quint32 fase, quint64 t_sim_ns, double t_pared_s, quint64 deltas);
+    // T_DISPARO (fase E): la simulación se ha parado por el T_PARA_SI `id`
+    void disparo(quint32 id, quint64 t_condicion_ps, quint64 t_parada_ps);
     // Una imagen entera (T_IMAGEN): `rgb` son ancho x alto píxeles RGB888,
     // por filas de arriba abajo, sin la luz; `brillo`, de 0 a 1, la luz. Lo
     // que llega a trozos (T_IMAGEN_RECT) se pega en la última y sale también

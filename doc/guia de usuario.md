@@ -207,7 +207,7 @@ la **ilustración**. Nada se mueve hasta pulsar **Arrancar**.
 | **Ritmo** (antes de arrancar) | *tiempo real*: un segundo simulado por segundo de reloj, el de trabajar; *a la mitad*; *libre*: todo lo deprisa que se pueda; *a demanda*: arranca en pausa y solo avanza con *Paso* |
 | **Arrancar** | Empieza la simulación. Lo tocado antes —un botón pulsado— se aplica en t = 0 |
 | **Pausa / Sigue** | Para el tiempo simulado y lo reanuda |
-| **Paso** | En pausa, avanza los milisegundos de al lado |
+| **Paso** | En pausa, avanza los milisegundos de al lado —con cualquier ritmo: a demanda con `T_PASO`, con los demás con `T_AVANZA`— y vuelve a la pausa |
 | **Parar** | Termina la simulación |
 
 Arriba van **los dos relojes**, el simulado y el de pared. Abajo, la pestaña
@@ -366,7 +366,18 @@ pero si pasa una vista entera sin disparo enseña lo último. **«% antes»** es
 la parte de la vista antes del disparo (la mitad, si no se cambia); el ancho,
 el de la vista, con la rueda. **«En marcha»** busca; **«Parado»** deja la
 vista quieta. Cambiar algo del disparo lo arma otra vez, desde lo último que
-ha llegado; a la derecha dice dónde disparó y cuántos ha encontrado.
+ha llegado; debajo dice dónde disparó y cuántos ha encontrado.
+
+**«Parar la simulación»**: con la casilla marcada, el disparo va también al
+modelo, que se pone **en pausa** en el disparo efectivo —con su dly—, en su
+mismo picosegundo: lo capturado acaba justo ahí, y la línea de abajo dice
+«simulación parada en …» (con la condición, si hay retardo). Es de un disparo:
+«Sigue» continúa sin volver a parar, y **«En marcha»** lo vuelve a armar.
+Para avanzar desde la pausa un tiempo exacto está **«Paso»** de la barra, que
+ahora vale con cualquier ritmo, no solo a demanda. Si el disparo usa una sonda
+que no se captura, lo dice y no arma nada.
+
+![El modelo parado en el patrón qa=1 qd=1 con dly=7us: lo capturado acaba en el disparo](img/analizador_parada.png)
 
 ![El disparo en la subida de qd, en modo normal, con la mitad de la vista antes](img/analizador_disparo.png)
 

@@ -17,7 +17,8 @@
 //     con él -flanco, nivel o patrón-, se queda quieta alrededor del
 //     instante que lo cumple, con la parte de antes que se diga, en modo
 //     único, normal o automático; con un retardo (dly) desde la condición
-//     hasta el disparo efectivo; «En marcha» o «Parado»;
+//     hasta el disparo efectivo; «En marcha» o «Parado»; y con «Parar la
+//     simulación» (fase E), el modelo se pone en pausa en él (T_PARA_SI);
 //   * ABAJO, las medidas: los dos cursores y lo que hay entre ellos -Δt y
 //     1/Δt-, y de la sonda elegida, entre los cursores o en lo que se ve, los
 //     flancos, el periodo, la frecuencia, el ciclo de trabajo y los pulsos.
@@ -91,6 +92,13 @@ public:
     void                 pon_en_marcha(bool si);
     bool                 en_marcha() const;
     const Disparador&    disparador() const { return disparador_; }
+    // Fase E: «Parar la simulación»: con él, cada vez que se arma, el disparo
+    // va también al modelo (`pide_parada`), que se pone en pausa en él
+    void                 pon_parar(bool si);
+    bool                 parar() const;
+    bool                 parada_armada() const { return para_armada_; }
+    // T_DISPARO: el modelo se ha parado por la condición `id`
+    void                 parada_del_modelo(quint32 id, quint64 t_condicion_ps, quint64 t_parada_ps);
     QString              estado_disparo() const;
 
 signals:
@@ -98,6 +106,8 @@ signals:
     void pide_captura(const QStringList& sondas, bool completa);
     // La lista ha cambiado: para recordarla
     void cambian_sondas(const QStringList& sondas, bool completa);
+    // Que la ventana mande T_PARA_SI (fase E); PS_NADA la desarma
+    void pide_parada(const mcusim::proto::CabParaSi& c, const QVector<mcusim::proto::PatronParaSi>& patron);
 
 private:
     void pinta_lista();
@@ -107,6 +117,7 @@ private:
     void arma();
     void mira_disparo();
     void pinta_estado();
+    void arma_modelo();
 
     HistoriaOndas h_;
     QStringList   sondas_, candidatos_;
@@ -129,6 +140,11 @@ private:
     QSpinBox*     antes_ = nullptr;
     QPushButton*  marcha_ = nullptr;
     QLabel*       estado_ = nullptr;
+    QCheckBox*    para_ = nullptr;
+    bool          modelo_ = false, para_armada_ = false;
+    quint32       id_para_ = 0;
+    QString       error_para_;
+    double        parada_tc_ = -1, parada_tp_ = -1;
 };
 
 } // namespace mcusim

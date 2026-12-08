@@ -47,7 +47,10 @@ La **contraparte de visualización gráfica de
 > tick en las elegidas. Y desde la **fase D**, el **disparo** —flanco, nivel o patrón; único,
 > normal o automático; con la parte de antes que se diga y un retardo
 > desde la condición, `dly`, como en `rst=1 dly=1ms`— y las analógicas
-> como en un osciloscopio, del mínimo al máximo en cada columna.
+> como en un osciloscopio, del mínimo al máximo en cada columna. Y desde la
+> **fase E**, «Parar la simulación»: el modelo se pone en pausa en el disparo,
+> en su mismo picosegundo (`T_PARA_SI`), y «Paso» avanza un tiempo exacto con
+> cualquier ritmo (`T_AVANZA`).
 
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.

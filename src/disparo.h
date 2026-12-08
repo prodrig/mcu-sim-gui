@@ -14,6 +14,10 @@
 //   * PATRÓN: varias digitales a la vez, cada una a 0, a 1 o X (no importa):
 //     dispara cuando empieza a cumplirse.
 //
+// La fase E lo lleva también al modelo: `para_si_de` lo escribe como un
+// T_PARA_SI, y el modelo se pone en pausa en el disparo (el efectivo, con su
+// retardo).
+//
 // Y el `Disparador`, con sus tres MODOS:
 //
 //   * ÚNICO: el primer disparo después de armarlo, y se para;
@@ -65,6 +69,13 @@ struct Disparo {
 
 // La sonda de ese nombre en lo capturado; -1 si no está
 int sonda_de(const HistoriaOndas& h, const QString& nombre);
+
+// Fase E: el disparo como condición de parada para el modelo (T_PARA_SI),
+// con las sondas por su número en lo capturado -el de su línea en T_CAPTURA-.
+// Sin disparo, PS_NADA (la desarma). false, con `error`, si una sonda no se
+// captura o el patrón no se entiende
+bool para_si_de(const HistoriaOndas& h, const Disparo& d, quint32 id, proto::CabParaSi& c,
+                QVector<proto::PatronParaSi>& patron, QString* error = nullptr);
 
 // El primer instante en (desde, hasta] -en [desde, hasta] para un NIVEL- en
 // que se cumple el disparo; -1 si no hay, o si una sonda no está

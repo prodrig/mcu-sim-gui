@@ -150,6 +150,14 @@ void VentanaPrincipal::construye()
     analizador_->pon_presupuesto_mb(cfg_.analizador_mb);
     abajo_->addTab(analizador_, tr("Analizador"));
     connect(analizador_, &Analizador::pide_captura, this, &VentanaPrincipal::pide_captura);
+    // Fase E: el disparo, también al modelo, y el modelo que se para en él
+    connect(analizador_, &Analizador::pide_parada, this,
+            [this](const proto::CabParaSi& c, const QVector<proto::PatronParaSi>& p) { ses_.para_si(c, p); });
+    connect(&ses_, &Sesion::disparo, this, [this](quint32 id, quint64 tc, quint64 tp) {
+        analizador_->parada_del_modelo(id, tc, tp);
+        statusBar()->showMessage(tr("la simulacion se ha parado en el disparo: t = %1 ms")
+                                     .arg(double(tp) / 1e9, 0, 'f', 6));
+    });
     connect(analizador_, &Analizador::cambian_sondas, this,
             [this](const QStringList& l, bool completa) {
                 if (ilus_) ilus_->pon_sondas(l);
@@ -274,7 +282,9 @@ void VentanaPrincipal::construye()
         if (ses_.pausada() ? ses_.sigue() : ses_.pausa()) pausa_->setEnabled(false);
     });
     connect(paso_, &QPushButton::clicked, this, [this] {
-        if (ses_.paso(quint64(paso_ms_->value()) * 1000000ull)) {
+        // A demanda, T_PASO; con otro ritmo, en pausa, T_AVANZA (fase E)
+        const quint64 ns = quint64(paso_ms_->value()) * 1000000ull;
+        if (ses_.ritmo() == proto::RIT_DEMANDA ? ses_.paso(ns) : ses_.avanza(ns * 1000ull)) {
             paso_->setEnabled(false);       // hasta que diga que vuelve a estar en pausa
             paso_ms_->setEnabled(false);
         }
@@ -999,8 +1009,8 @@ void VentanaPrincipal::pon_controles()
     parar_->setEnabled(lista || corre);
     pausa_->setEnabled(corre && !demanda);
     pausa_->setText(corre && ses_.pausada() ? tr("Sigue") : tr("Pausa"));
-    paso_->setEnabled(corre && demanda && ses_.pausada());
-    paso_ms_->setEnabled(corre && demanda && ses_.pausada());
+    paso_->setEnabled(corre && ses_.pausada());
+    paso_ms_->setEnabled(corre && ses_.pausada());
     for (ConsolaSerie* c : series_) c->activa(ses_.puede_enviar_serie());
     if (act_lanzar_) {
         const bool libre = !lanz_.corriendo() &&
