@@ -1,0 +1,106 @@
+// =============================================================================
+// disparo.h — El disparo del analizador lógico: dónde mirar en lo capturado
+//
+// Fase D de doc/analisis_analizador_logico.md (mcu-sim), §4.3: como en un
+// osciloscopio, la vista no corre con el final de lo que llega, sino que se
+// queda quieta alrededor de un instante que cumple una condición:
+//
+//   * FLANCO: una digital que sube, baja o cualquiera de las dos; en una
+//     analógica, que cruza el `nivel` subiendo, bajando o en los dos sentidos
+//     -con su ley de la fase B2: el instante del cruce de una exponencial o
+//     de una recta, no el del registro-;
+//   * NIVEL: que la sonda ESTÉ por encima (o por debajo) del nivel -el de
+//     una digital, 0,5: alta o baja-; si ya lo está, dispara enseguida;
+//   * PATRÓN: varias digitales a la vez, cada una a 0, a 1 o X (no importa):
+//     dispara cuando empieza a cumplirse.
+//
+// Y el `Disparador`, con sus tres MODOS:
+//
+//   * ÚNICO: el primer disparo después de armarlo, y se para;
+//   * NORMAL: cada adquisición completa -el disparo con lo de después hasta
+//     llenar la vista-; la siguiente se busca detrás de ella. Sin disparo, se
+//     queda la última;
+//   * AUTOMÁTICO: como el normal, pero si pasa una vista entera de tiempo
+//     simulado sin disparo, enseña lo último, como sin disparo.
+//
+// Con la POSICIÓN: qué parte de la vista va antes del disparo (la mitad, por
+// omisión). Sin Qt Widgets: va en la biblioteca `sesion`, con HistoriaOndas.
+// =============================================================================
+#ifndef MCU_SIM_GUI_DISPARO_H
+#define MCU_SIM_GUI_DISPARO_H
+
+#include <QPair>
+#include <QString>
+#include <QVector>
+
+#include "historia_ondas.h"
+
+namespace mcusim {
+
+struct Disparo {
+    enum Tipo { LIBRE, FLANCO, NIVEL, PATRON };
+    // En un NIVEL: SUBE es «por encima» y BAJA «por debajo»
+    enum Sentido { SUBE, BAJA, AMBOS };
+    Tipo    tipo = LIBRE;
+    Sentido sentido = SUBE;
+    QString sonda;                  // como se pidió o su nombre: «ck», «C1.tension»
+    double  nivel = 1.65;           // el de una analógica
+    QVector<QPair<QString, int>> patron;   // las que importan: 0 o 1
+
+    // «ck=1 rst=0 dir=X»: separado por espacios o comas; X, o no decirla, es
+    // que no importa. false, con `error`, si no se entiende
+    static bool lee_patron(const QString& texto, QVector<QPair<QString, int>>& p,
+                           QString* error = nullptr);
+    QString     texto_patron() const;
+};
+
+// La sonda de ese nombre en lo capturado; -1 si no está
+int sonda_de(const HistoriaOndas& h, const QString& nombre);
+
+// El primer instante en (desde, hasta] -en [desde, hasta] para un NIVEL- en
+// que se cumple el disparo; -1 si no hay, o si una sonda no está
+double busca_disparo(const HistoriaOndas& h, const Disparo& d, double desde, double hasta);
+
+class Disparador {
+public:
+    enum Modo { UNICO, NORMAL, AUTOMATICO };
+    enum Estado {
+        PARADO,        // no busca: la vista, quieta
+        ESPERA,        // armado, sin disparo todavía
+        DISPARADO,     // la vista enseña un disparo
+        SIN_DISPARO,   // automático: no llega, y se enseña lo último
+    };
+
+    void   pon(const Disparo& d) { d_ = d; }
+    const Disparo& disparo() const { return d_; }
+    void   pon_modo(Modo m) { modo_ = m; }
+    Modo   modo() const { return modo_; }
+    // La parte de la vista antes del disparo, de 0 a 1
+    void   pon_antes(double f) { antes_ = f < 0 ? 0 : (f > 1 ? 1 : f); }
+    double antes() const { return antes_; }
+
+    // En marcha: busca desde `desde` (ps). Olvida el disparo de antes
+    void   arma(double desde);
+    void   para() { estado_ = PARADO; pendiente_ = -1; }
+    Estado estado() const { return estado_; }
+    bool   en_marcha() const { return estado_ != PARADO; }
+
+    // Con lo nuevo de `h` y el ancho de la vista: true si la vista tiene que
+    // irse a [t0, t0 + ancho]. En el modo único, tras el disparo se para
+    bool   mira(const HistoriaOndas& h, double ancho, double& t0);
+    // El instante del disparo que se enseña; -1 si no hay
+    double t_disparo() const { return t_; }
+    int    disparos() const { return disparos_; }   // los encontrados desde que se armó
+
+private:
+    Disparo d_;
+    Modo    modo_ = NORMAL;
+    double  antes_ = 0.5;
+    Estado  estado_ = PARADO;
+    double  desde_ = 0, pendiente_ = -1, t_ = -1, referencia_ = 0;
+    int     disparos_ = 0;
+};
+
+} // namespace mcusim
+
+#endif // MCU_SIM_GUI_DISPARO_H

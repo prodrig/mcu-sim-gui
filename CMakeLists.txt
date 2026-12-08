@@ -147,6 +147,8 @@ qt_add_library(sesion STATIC
     src/escena3d.cpp
     src/historia_ondas.h
     src/historia_ondas.cpp
+    src/disparo.h
+    src/disparo.cpp
 )
 target_link_libraries(sesion PUBLIC transporte)
 

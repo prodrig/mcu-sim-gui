@@ -226,22 +226,27 @@ void VisorOndas::pinta_analogica(QPainter& p, int k, const QRect& r)
     mx += m;
     const double ya = r.top() + 4, yb = r.bottom() - 4;
     auto y_de = [&](double v) { return yb - (v - mn) / (mx - mn) * (yb - ya); };
-    QPainterPath camino;
-    bool dentro = false;
+    // Como un osciloscopio: en cada columna de píxeles, del mínimo al máximo
+    // de lo que cae en ella -los escalones, los picos y los extremos de cada
+    // tramo-. Las columnas vecinas comparten su borde, así que la traza sale
+    // seguida; y un millón de puntos cuestan lo que caben en las columnas
+    const QColor azul(30, 100, 200);
     const int w = ancho_ondas();
-    for (int c = 0; c <= w; ++c) {
+    for (int c = 0; c < w; ++c) {
         const double x = ANCHO_NOMBRES + c;
-        const HistoriaOndas::Valor v = h_->valor(k, t_de(x));
-        if (!v.hay || v.z()) { dentro = false; continue; }
-        if (!dentro) camino.moveTo(x, y_de(v.v));
-        else camino.lineTo(x, y_de(v.v));
-        dentro = true;
+        double lo = 0, hi = 0;
+        if (!h_->extremos(k, t_de(x), t_de(x + 1), lo, hi)) continue;
+        const double ylo = y_de(lo), yhi = y_de(hi);
+        p.fillRect(QRectF(x, yhi - 0.75, 1.0, std::max(ylo - yhi, 0.0) + 1.5), azul);
     }
-    p.setPen(QPen(QColor(30, 100, 200), 1.5));
-    p.drawPath(camino);
     p.setPen(palette().color(QPalette::Mid));
     p.drawText(QPointF(ANCHO_NOMBRES + 3, r.top() + 12), QString::number(mx - m, 'g', 4));
     p.drawText(QPointF(ANCHO_NOMBRES + 3, r.bottom() - 3), QString::number(mn + m, 'g', 4));
+    // El nivel del disparo, si es de esta
+    if (nivel_sonda_ == k && nivel_ >= mn && nivel_ <= mx) {
+        p.setPen(QPen(QColor(230, 120, 0), 1, Qt::DotLine));
+        p.drawLine(QPointF(ANCHO_NOMBRES, y_de(nivel_)), QPointF(width(), y_de(nivel_)));
+    }
 }
 
 void VisorOndas::paintEvent(QPaintEvent*)
@@ -290,6 +295,21 @@ void VisorOndas::paintEvent(QPaintEvent*)
         p.setPen(c);
         p.drawText(QPointF(x + 3, ALTO_EJE + 12), n);
     };
+    // El disparo: una línea naranja, y un triángulo en el eje
+    if (td_ >= 0) {
+        const double x = x_de(td_);
+        if (x >= ANCHO_NOMBRES && x <= width()) {
+            const QColor naranja(230, 120, 0);
+            p.setPen(QPen(naranja, 1.5));
+            p.drawLine(QPointF(x, ALTO_EJE), QPointF(x, height()));
+            QPolygonF tri;
+            tri << QPointF(x - 5, 0) << QPointF(x + 5, 0) << QPointF(x, 8);
+            p.setBrush(naranja);
+            p.drawPolygon(tri);
+            p.setBrush(Qt::NoBrush);
+            p.drawText(QPointF(x + 6, 10), QStringLiteral("T"));
+        }
+    }
     cursor(ca_, QColor(30, 90, 220), QStringLiteral("A"));
     cursor(cb_, QColor(210, 40, 40), QStringLiteral("B"));
 }

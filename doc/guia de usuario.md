@@ -324,12 +324,36 @@ da abasto: **con huecos**, el modelo tira lo que no cabe y el hueco sale rayado;
 
 **Las ondas**: una digital, alta o baja, y la Z —un nodo al aire— en medio, en
 amarillo; donde hay más de un cambio por píxel, una barra llena. Una analógica,
-con su escala: la tensión de un condensador llega como su curva, no como sus
-escalones. Con el ratón:
+con su escala, como en un osciloscopio: en cada columna de píxeles, del mínimo
+al máximo de lo que cae en ella —lo que oscila más deprisa de lo que se ve
+sale como una banda, no como un punto suelto—; la tensión de un condensador
+llega como su curva, no como sus escalones. Con el ratón:
 * la **rueda** acerca y aleja alrededor del puntero; **arrastrar** desplaza;
 * un **clic** pone el cursor **A**, y **Mayúsculas+clic** (o el botón derecho)
   el **B**; cerca de un flanco, se pegan a él;
 * **«Ajustar»** enseña todo; con **«Seguir»**, lo último a la derecha.
+
+**El disparo**, en su fila, encima de las ondas. **Sin disparo**, la vista
+sigue lo último. Con él, se queda quieta alrededor del instante que lo
+cumple, marcado con una **línea naranja** y una **T** en el eje:
+* **Flanco**: una digital que **sube**, **baja** o cualquiera de las dos; en
+  una analógica, que cruza el **nivel** —en su curva, al picosegundo, no en el
+  registro de al lado—, y el nivel sale punteado en su fila;
+* **Nivel**: que la sonda esté **por encima** o **por debajo** del nivel (una
+  digital, alta o baja); si ya lo está, dispara enseguida;
+* **Patrón**: varias digitales a la vez, `ck=1 rst=0 dir=X` —X, o no
+  nombrarla, es que no importa—; dispara cuando empieza a cumplirse.
+
+El **modo**: **único**, el primer disparo después de armarlo, y se para;
+**normal**, cada adquisición completa —el disparo y lo de después hasta llenar
+la vista—, y sin disparo se queda la última; **automático**, como el normal,
+pero si pasa una vista entera sin disparo enseña lo último. **«% antes»** es
+la parte de la vista antes del disparo (la mitad, si no se cambia); el ancho,
+el de la vista, con la rueda. **«En marcha»** busca; **«Parado»** deja la
+vista quieta. Cambiar algo del disparo lo arma otra vez, desde lo último que
+ha llegado; a la derecha dice dónde disparó y cuántos ha encontrado.
+
+![El disparo en la subida de qd, en modo normal, con la mitad de la vista antes](img/analizador_disparo.png)
 
 **Las medidas**, abajo: los cursores, Δt y 1/Δt, y de la sonda elegida —entre
 los cursores, o en lo que se ve— los flancos, el periodo, la frecuencia, el

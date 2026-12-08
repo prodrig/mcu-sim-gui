@@ -12,9 +12,11 @@
 //     de otro color la Z. Con más de un cambio en una columna de píxeles, una
 //     barra llena: se ve que ahí pasa mucho, y no cuesta más pintar un millón
 //     de flancos que mil (una búsqueda binaria por columna);
-//   * una ANALÓGICA, con su valor en cada columna -sus tramos de la fase B2
-//     ya evaluados- y la escala de lo que se ve. El mínimo y el máximo por
-//     columna y el disparo son la fase D;
+//   * una ANALÓGICA, como en un osciloscopio: en cada columna de píxeles, del
+//     mínimo al máximo de lo que cae en ella -sus tramos de la fase B2 ya
+//     evaluados- (fase D), con la escala de lo que se ve;
+//   * el DISPARO (fase D, disparo.h): una línea naranja con un triángulo en
+//     el eje, y el nivel de una analógica, punteado;
 //   * los HUECOS que dijo el modelo, rayados;
 //   * dos CURSORES: un clic pone el A, Mayúsculas+clic (o el botón derecho)
 //     el B; cerca de un flanco de la sonda de esa fila (6 píxeles), se pega a
@@ -53,6 +55,12 @@ public:
     double cursor_b() const { return cb_; }
     void   pon_cursores(double a, double b) { ca_ = a; cb_ = b; emit cursores(); update(); }
     int    elegida() const { return elegida_; }
+    // El instante del disparo (< 0, ninguno) y el nivel, en la sonda k (-1, ninguna)
+    void   pon_disparo(double t, int k = -1, double nivel = 0)
+    {
+        td_ = t; nivel_sonda_ = k; nivel_ = nivel; update();
+    }
+    double disparo() const { return td_; }
     void   elige(int k) { elegida_ = k; emit cambia_eleccion(k); update(); }
 
     // Geometría, para las pruebas
@@ -94,6 +102,8 @@ private:
     bool   seguir_ = true;
     double ca_ = -1, cb_ = -1;
     int    elegida_ = 0;
+    double td_ = -1, nivel_ = 0;
+    int    nivel_sonda_ = -1;
     bool   arrastra_ = false;
     Qt::MouseButton pulsado_ = Qt::NoButton;
     Qt::KeyboardModifiers mods_;

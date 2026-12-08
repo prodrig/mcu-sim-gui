@@ -1,0 +1,238 @@
+#include "disparo.h"
+
+#include <QRegularExpression>
+#include <QStringList>
+#include <cmath>
+#include <limits>
+
+namespace mcusim {
+
+using namespace proto;
+
+bool Disparo::lee_patron(const QString& texto, QVector<QPair<QString, int>>& p, QString* error)
+{
+    p.clear();
+    const QStringList partes =
+        texto.split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts);
+    for (const QString& s : partes) {
+        const int i = s.lastIndexOf(QLatin1Char('='));
+        const QString n = s.left(i).trimmed(), v = s.mid(i + 1).trimmed().toUpper();
+        if (i <= 0 || (v != QLatin1String("0") && v != QLatin1String("1") && v != QLatin1String("X"))) {
+            if (error) *error = QStringLiteral("«%1»: se espera NOMBRE=0, NOMBRE=1 o NOMBRE=X").arg(s);
+            p.clear();
+            return false;
+        }
+        if (v != QLatin1String("X")) p.append({n, v.toInt()});
+    }
+    if (p.isEmpty()) {
+        if (error) *error = QStringLiteral("el patron no dice ninguna sonda a 0 o a 1");
+        return false;
+    }
+    return true;
+}
+
+QString Disparo::texto_patron() const
+{
+    QStringList l;
+    for (const auto& x : patron) l << x.first + QLatin1Char('=') + QString::number(x.second);
+    return l.join(QLatin1Char(' '));
+}
+
+int sonda_de(const HistoriaOndas& h, const QString& nombre)
+{
+    const QString n = nombre.trimmed();
+    if (n.isEmpty()) return -1;
+    for (int k = 0; k < h.n_sondas(); ++k)
+        if (h.texto(k) == n) return k;
+    for (int k = 0; k < h.n_sondas(); ++k)
+        if (h.nombre(k) == n.section(QLatin1Char(':'), 0, 0)) return k;
+    return -1;
+}
+
+namespace {
+
+constexpr double NADA = std::numeric_limits<double>::quiet_NaN();
+
+// El valor como número: una digital, 0 o 1; una analógica, el suyo; la Z o
+// antes de nada, NaN
+double num(const HistoriaOndas& h, int k, double t)
+{
+    const HistoriaOndas::Valor v = h.valor(k, t);
+    if (!v.hay || v.z()) return NADA;
+    if (h.analogica(k)) return v.v;
+    return v.clase == CC_1 ? 1.0 : 0.0;
+}
+
+// Si de `a` a `b` se cruza el nivel en ese sentido
+bool cruza(double a, double b, double nivel, Disparo::Sentido s)
+{
+    if (std::isnan(a) || std::isnan(b)) return false;
+    const bool sube = a < nivel && b >= nivel, baja = a > nivel && b <= nivel;
+    return s == Disparo::SUBE ? sube : s == Disparo::BAJA ? baja : (sube || baja);
+}
+
+// El primer cruce en (desde, hasta]. Entre dos registros, el valor es
+// monótono -un escalón quieto, una exponencial o una recta-: si cruza, se
+// busca el instante partiendo el tramo en dos, hasta el picosegundo
+double primer_cruce(const HistoriaOndas& h, int k, double nivel, Disparo::Sentido s, double desde,
+                    double hasta)
+{
+    const std::vector<Cambio>& r = h.registros(k);
+    const int n = int(r.size());
+    int j = h.indice(k, desde) + 1;
+    double ta = desde, prev = num(h, k, desde);
+    while (ta < hasta) {
+        const bool hay_reg = j < n && double(r[size_t(j)].t_ps) <= hasta;
+        const double tb = hay_reg ? double(r[size_t(j)].t_ps) : hasta;
+        // Lo continuo, de ta a tb (sin el escalón de tb)
+        const double tf = hay_reg ? tb - 0.5 : tb;
+        if (tf > ta) {
+            const double vb = num(h, k, tf);
+            if (cruza(prev, vb, nivel, s)) {
+                double lo = ta, hi = tf;
+                while (hi - lo > 1.0) {
+                    const double m = 0.5 * (lo + hi);
+                    if (cruza(prev, num(h, k, m), nivel, s)) hi = m;
+                    else lo = m;
+                }
+                return std::ceil(hi);
+            }
+            if (!std::isnan(vb)) prev = vb;
+        }
+        if (!hay_reg) break;
+        // El escalón en tb
+        const double vs = num(h, k, tb);
+        if (cruza(prev, vs, nivel, s)) return tb;
+        prev = vs;
+        ta = tb;
+        ++j;
+    }
+    return -1;
+}
+
+double busca_patron(const HistoriaOndas& h, const Disparo& d, double desde, double hasta)
+{
+    QVector<int> ks;
+    QVector<int> quiere;
+    for (const auto& x : d.patron) {
+        const int k = sonda_de(h, x.first);
+        if (k < 0) return -1;
+        ks << k;
+        quiere << x.second;
+    }
+    if (ks.isEmpty()) return -1;
+    auto cumple = [&](double t) {
+        for (int i = 0; i < ks.size(); ++i) {
+            const double v = num(h, ks[i], t);
+            if (std::isnan(v) || (v >= 0.5 ? 1 : 0) != quiere[i]) return false;
+        }
+        return true;
+    };
+    // Los registros de todas, en orden: en cada instante, si empieza a cumplirse
+    QVector<int> j(ks.size());
+    for (int i = 0; i < ks.size(); ++i) j[i] = h.indice(ks[i], desde) + 1;
+    bool antes = cumple(desde);
+    for (;;) {
+        double t = std::numeric_limits<double>::infinity();
+        for (int i = 0; i < ks.size(); ++i) {
+            const std::vector<Cambio>& r = h.registros(ks[i]);
+            if (j[i] < int(r.size())) t = std::min(t, double(r[size_t(j[i])].t_ps));
+        }
+        if (!(t <= hasta)) return -1;
+        for (int i = 0; i < ks.size(); ++i) {
+            const std::vector<Cambio>& r = h.registros(ks[i]);
+            while (j[i] < int(r.size()) && double(r[size_t(j[i])].t_ps) <= t) ++j[i];
+        }
+        const bool ahora = cumple(t);
+        if (ahora && !antes) return t;
+        antes = ahora;
+    }
+}
+
+} // namespace
+
+double busca_disparo(const HistoriaOndas& h, const Disparo& d, double desde, double hasta)
+{
+    if (hasta < desde) return -1;
+    if (d.tipo == Disparo::PATRON) return busca_patron(h, d, desde, hasta);
+    if (d.tipo != Disparo::FLANCO && d.tipo != Disparo::NIVEL) return -1;
+    const int k = sonda_de(h, d.sonda);
+    if (k < 0) return -1;
+    const double nivel = h.analogica(k) ? d.nivel : 0.5;
+    if (d.tipo == Disparo::FLANCO) return primer_cruce(h, k, nivel, d.sentido, desde, hasta);
+    // Un nivel: si ya se cumple, ahora; si no, cuando se cruza hacia él
+    const Disparo::Sentido s = d.sentido == Disparo::BAJA ? Disparo::BAJA : Disparo::SUBE;
+    const double v = num(h, k, desde);
+    if (!std::isnan(v) && (s == Disparo::SUBE ? v >= nivel : v <= nivel)) return desde;
+    return primer_cruce(h, k, nivel, s, desde, hasta);
+}
+
+// --- El disparador -----------------------------------------------------------
+void Disparador::arma(double desde)
+{
+    estado_ = ESPERA;
+    desde_ = desde;
+    referencia_ = desde;
+    pendiente_ = -1;
+    t_ = -1;
+    disparos_ = 0;
+}
+
+bool Disparador::mira(const HistoriaOndas& h, double ancho, double& t0)
+{
+    if (estado_ == PARADO || d_.tipo == Disparo::LIBRE) return false;
+    const double hasta = double(h.t_hasta());
+    const double antes = ancho * antes_, despues = ancho - antes;
+    if (modo_ == UNICO) {
+        const double t = busca_disparo(h, d_, desde_, hasta);
+        if (t < 0) {
+            if (hasta > desde_) desde_ = hasta;
+            return false;
+        }
+        t_ = t;
+        ++disparos_;
+        estado_ = PARADO;
+        t0 = t - antes;
+        return true;
+    }
+    // Normal y automático: la última adquisición completa
+    double ultimo = -1;
+    for (;;) {
+        double t = pendiente_;
+        if (t < 0) {
+            t = busca_disparo(h, d_, desde_, hasta);
+            if (t < 0) {
+                if (hasta > desde_) desde_ = hasta;
+                break;
+            }
+            ++disparos_;
+        }
+        if (t + despues > hasta) {     // falta lo de después: en la siguiente
+            pendiente_ = t;
+            break;
+        }
+        pendiente_ = -1;
+        ultimo = t;
+        // La siguiente, cuando acaba esta -un flanco justo en su borde,
+        // dentro-; y como poco una centésima de vista después, para que un
+        // nivel que se sigue cumpliendo no dispare en cada picosegundo
+        desde_ = t + std::max(despues, ancho / 100) - 0.5;
+    }
+    if (ultimo >= 0) {
+        t_ = ultimo;
+        referencia_ = ultimo + despues;
+        estado_ = DISPARADO;
+        t0 = ultimo - antes;
+        return true;
+    }
+    if (modo_ == AUTOMATICO && pendiente_ < 0 && hasta - referencia_ > ancho) {
+        // Una vista entera sin disparo: lo último, como sin disparo
+        estado_ = SIN_DISPARO;
+        t_ = -1;
+        t0 = hasta - ancho;
+        return true;
+    }
+    return false;
+}
+
+} // namespace mcusim

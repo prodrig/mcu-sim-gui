@@ -3,6 +3,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDoubleSpinBox>
+#include <QSpinBox>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -11,6 +13,7 @@
 #include <QPushButton>
 #include <QStringListModel>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 
 namespace mcusim {
@@ -68,6 +71,59 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     medio->addWidget(exportar);
     v->addLayout(medio);
 
+    // El disparo
+    auto* fila_d = new QHBoxLayout;
+    tipo_ = new QComboBox(this);
+    tipo_->setObjectName(QStringLiteral("disparo_tipo"));
+    tipo_->addItems({tr("Sin disparo"), tr("Flanco"), tr("Nivel"), tr("Patrón")});
+    tipo_->setToolTip(tr("Sin disparo, la vista sigue lo ultimo. Flanco: una digital que sube o "
+                         "baja, o una analogica que cruza el nivel. Nivel: que este por encima o "
+                         "por debajo. Patron: varias digitales a la vez"));
+    sonda_disparo_ = new QComboBox(this);
+    sonda_disparo_->setObjectName(QStringLiteral("disparo_sonda"));
+    sonda_disparo_->setMinimumContentsLength(10);
+    sentido_ = new QComboBox(this);
+    sentido_->setObjectName(QStringLiteral("disparo_sentido"));
+    nivel_ = new QDoubleSpinBox(this);
+    nivel_->setObjectName(QStringLiteral("disparo_nivel"));
+    nivel_->setRange(-1e6, 1e6);
+    nivel_->setDecimals(3);
+    nivel_->setValue(1.65);
+    nivel_->setToolTip(tr("El nivel de una analogica; una digital, alta o baja"));
+    patron_ = new QLineEdit(this);
+    patron_->setObjectName(QStringLiteral("disparo_patron"));
+    patron_->setPlaceholderText(tr("ck=1 rst=0 dir=X"));
+    patron_->setToolTip(tr("Cada digital a 0, a 1 o X (no importa); dispara cuando empieza a cumplirse"));
+    modo_disparo_ = new QComboBox(this);
+    modo_disparo_->setObjectName(QStringLiteral("disparo_modo"));
+    modo_disparo_->addItems({tr("Único"), tr("Normal"), tr("Automático")});
+    modo_disparo_->setCurrentIndex(1);
+    modo_disparo_->setToolTip(tr("Unico: el primero, y para. Normal: cada uno, y sin disparo se queda "
+                                 "el ultimo. Automatico: si en una vista no llega, enseña lo ultimo"));
+    antes_ = new QSpinBox(this);
+    antes_->setObjectName(QStringLiteral("disparo_antes"));
+    antes_->setRange(0, 100);
+    antes_->setValue(50);
+    antes_->setSuffix(tr(" % antes"));
+    antes_->setToolTip(tr("La parte de la vista antes del disparo"));
+    marcha_ = new QPushButton(tr("Parado"), this);
+    marcha_->setObjectName(QStringLiteral("disparo_marcha"));
+    marcha_->setCheckable(true);
+    marcha_->setToolTip(tr("En marcha, busca el disparo; parado, la vista se queda quieta"));
+    estado_ = new QLabel(this);
+    estado_->setObjectName(QStringLiteral("disparo_estado"));
+    fila_d->addWidget(new QLabel(tr("Disparo:"), this));
+    fila_d->addWidget(tipo_);
+    fila_d->addWidget(sonda_disparo_);
+    fila_d->addWidget(sentido_);
+    fila_d->addWidget(nivel_);
+    fila_d->addWidget(patron_, 2);
+    fila_d->addWidget(modo_disparo_);
+    fila_d->addWidget(antes_);
+    fila_d->addWidget(marcha_);
+    fila_d->addWidget(estado_, 1);
+    v->addLayout(fila_d);
+
     visor_ = new VisorOndas(this);
     visor_->pon_historia(&h_);
     v->addWidget(visor_, 1);
@@ -102,8 +158,169 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     connect(visor_, &VisorOndas::cursores, this, &Analizador::pon_medidas);
     connect(visor_, &VisorOndas::cambia_eleccion, this, &Analizador::pon_medidas);
     connect(exportar, &QPushButton::clicked, this, &Analizador::exporta_con_dialogo);
+    auto cambia = [this] {
+        const Disparo::Tipo t = Disparo::Tipo(tipo_->currentIndex());
+        sonda_disparo_->setVisible(t == Disparo::FLANCO || t == Disparo::NIVEL);
+        sentido_->setVisible(t == Disparo::FLANCO || t == Disparo::NIVEL);
+        nivel_->setVisible(t == Disparo::FLANCO || t == Disparo::NIVEL);
+        patron_->setVisible(t == Disparo::PATRON);
+        modo_disparo_->setEnabled(t != Disparo::LIBRE);
+        antes_->setEnabled(t != Disparo::LIBRE);
+        marcha_->setEnabled(t != Disparo::LIBRE);
+        // Un nivel: por encima o por debajo
+        const int i = sentido_->currentIndex();
+        const QSignalBlocker b(sentido_);
+        sentido_->clear();
+        if (t == Disparo::NIVEL) sentido_->addItems({tr("Por encima"), tr("Por debajo")});
+        else sentido_->addItems({tr("Sube"), tr("Baja"), tr("Las dos")});
+        sentido_->setCurrentIndex(std::clamp(i, 0, sentido_->count() - 1));
+        arma();
+    };
+    connect(tipo_, &QComboBox::currentIndexChanged, this, cambia);
+    connect(sonda_disparo_, &QComboBox::currentIndexChanged, this, &Analizador::arma);
+    connect(sentido_, &QComboBox::currentIndexChanged, this, &Analizador::arma);
+    connect(nivel_, &QDoubleSpinBox::valueChanged, this, &Analizador::arma);
+    connect(patron_, &QLineEdit::editingFinished, this, &Analizador::arma);
+    connect(modo_disparo_, &QComboBox::currentIndexChanged, this, &Analizador::arma);
+    connect(antes_, &QSpinBox::valueChanged, this, [this] {
+        disparador_.pon_antes(antes_->value() / 100.0);
+        // Lo que se enseña se mueve con la posición; lo demás sigue igual
+        if (disparador_.t_disparo() >= 0) {
+            const double a = visor_->t1() - visor_->t0();
+            visor_->pon_vista(disparador_.t_disparo() - a * disparador_.antes(),
+                              disparador_.t_disparo() - a * disparador_.antes() + a);
+        }
+    });
+    connect(marcha_, &QPushButton::toggled, this, [this](bool si) {
+        if (si) arma();
+        else disparador_.para();
+        pinta_estado();
+    });
+    cambia();
     pinta_lista();
     pon_medidas();
+}
+
+// --- El disparo ---------------------------------------------------------------
+Disparo Analizador::disparo() const
+{
+    Disparo d;
+    d.tipo = Disparo::Tipo(tipo_->currentIndex());
+    d.sentido = Disparo::Sentido(std::max(sentido_->currentIndex(), 0));
+    d.sonda = sonda_disparo_->currentText();
+    d.nivel = nivel_->value();
+    Disparo::lee_patron(patron_->text(), d.patron);
+    return d;
+}
+
+void Analizador::pon_disparo(const Disparo& d)
+{
+    {
+        const QSignalBlocker b1(tipo_), b2(sonda_disparo_), b3(nivel_), b4(patron_);
+        tipo_->setCurrentIndex(int(d.tipo));
+        rellena_sondas_disparo();
+        const int i = sonda_disparo_->findText(d.sonda);
+        if (i >= 0) sonda_disparo_->setCurrentIndex(i);
+        nivel_->setValue(d.nivel);
+        patron_->setText(d.texto_patron());
+    }
+    // Las listas, los visibles y armarlo, como si se hubiera elegido a mano
+    emit tipo_->currentIndexChanged(tipo_->currentIndex());
+    const QSignalBlocker b(sentido_);
+    sentido_->setCurrentIndex(std::min(int(d.sentido), sentido_->count() - 1));
+    arma();
+}
+
+Disparador::Modo Analizador::modo_disparo() const { return Disparador::Modo(modo_disparo_->currentIndex()); }
+void Analizador::pon_modo_disparo(Disparador::Modo m) { modo_disparo_->setCurrentIndex(int(m)); }
+void Analizador::pon_antes(int por_ciento) { antes_->setValue(por_ciento); }
+void Analizador::pon_en_marcha(bool si) { marcha_->setChecked(si); }
+bool Analizador::en_marcha() const { return disparador_.en_marcha(); }
+
+void Analizador::rellena_sondas_disparo()
+{
+    const QString antes = sonda_disparo_->currentText();
+    const QSignalBlocker b(sonda_disparo_);
+    sonda_disparo_->clear();
+    for (const QString& s : sondas_) sonda_disparo_->addItem(s.section(QLatin1Char(':'), 0, 0));
+    const int i = sonda_disparo_->findText(antes);
+    if (i >= 0) sonda_disparo_->setCurrentIndex(i);
+}
+
+// Lo que dicen los controles, al disparador; y a buscar desde el final de lo
+// que hay. Sin disparo, la vista vuelve a seguir lo último
+void Analizador::arma()
+{
+    const Disparo d = disparo();
+    disparador_.pon(d);
+    disparador_.pon_modo(modo_disparo());
+    disparador_.pon_antes(antes_->value() / 100.0);
+    if (d.tipo == Disparo::LIBRE) {
+        disparador_.para();
+        visor_->pon_disparo(-1);
+        {
+            const QSignalBlocker b(marcha_);
+            marcha_->setChecked(false);
+            marcha_->setText(tr("Parado"));
+        }
+        seguir_->setEnabled(true);
+        pinta_estado();
+        return;
+    }
+    seguir_->setChecked(false);
+    seguir_->setEnabled(false);
+    visor_->pon_seguir(false);
+    {
+        const QSignalBlocker b(marcha_);
+        marcha_->setChecked(true);
+    }
+    disparador_.arma(h_.vacia() ? double(h_.t_inicio()) : double(h_.t_hasta()));
+    visor_->pon_disparo(-1);
+    mira_disparo();
+}
+
+void Analizador::mira_disparo()
+{
+    double t0 = 0;
+    const double ancho = visor_->t1() - visor_->t0();
+    if (disparador_.mira(h_, ancho, t0)) visor_->pon_vista(t0, t0 + ancho);
+    const Disparo& d = disparador_.disparo();
+    const int k = d.tipo == Disparo::FLANCO || d.tipo == Disparo::NIVEL ? sonda_de(h_, d.sonda) : -1;
+    visor_->pon_disparo(disparador_.t_disparo(), k >= 0 && h_.analogica(k) ? k : -1, d.nivel);
+    pinta_estado();
+}
+
+QString Analizador::estado_disparo() const { return estado_->text(); }
+
+void Analizador::pinta_estado()
+{
+    const Disparo& d = disparador_.disparo();
+    {
+        const QSignalBlocker b(marcha_);
+        marcha_->setChecked(disparador_.en_marcha());
+        marcha_->setText(disparador_.en_marcha() ? tr("En marcha") : tr("Parado"));
+    }
+    // El nivel solo cuenta en una analogica; una digital, alta o baja
+    const int kd = sonda_de(h_, d.sonda);
+    nivel_->setEnabled(kd < 0 || h_.analogica(kd));
+    QString t;
+    if (tipo_->currentIndex() == Disparo::LIBRE) t = QString();
+    else if ((d.tipo == Disparo::FLANCO || d.tipo == Disparo::NIVEL) && !h_.vacia() &&
+             sonda_de(h_, d.sonda) < 0)
+        t = tr("«%1» no se captura").arg(d.sonda);
+    else if (d.tipo == Disparo::PATRON && d.patron.isEmpty()) {
+        QVector<QPair<QString, int>> p;
+        QString e;
+        Disparo::lee_patron(patron_->text(), p, &e);
+        t = tr("El patron: %1").arg(e);
+    } else if (disparador_.t_disparo() >= 0)
+        t = tr("Disparo en %1 (%2)").arg(VisorOndas::tiempo(disparador_.t_disparo()))
+                .arg(disparador_.disparos());
+    else if (disparador_.estado() == Disparador::SIN_DISPARO)
+        t = tr("Sin disparo: lo ultimo");
+    else if (disparador_.en_marcha()) t = tr("Esperando el disparo...");
+    else t = tr("Parado");
+    estado_->setText(t);
 }
 
 bool Analizador::completa() const { return modo_->currentIndex() == 1; }
@@ -160,6 +377,7 @@ void Analizador::pon_modelo(bool si) { capturar_->setEnabled(si); }
 
 void Analizador::pinta_lista()
 {
+    if (sonda_disparo_) rellena_sondas_disparo();
     lista_->setText(sondas_.isEmpty()
                         ? tr("Sin sondas: escribe una arriba -un nodo o PIEZA.OBSERVABLE- y pulsa Añadir")
                         : tr("Sondas: %1").arg(sondas_.join(QStringLiteral(", "))));
@@ -172,6 +390,8 @@ void Analizador::empieza(quint32 id)
     visor_->pon_cursores(-1, -1);
     visor_->pon_vista(0, 1e9);
     visor_->pon_seguir(seguir_->isChecked());
+    // Con disparo en marcha, se busca desde el principio de lo nuevo
+    if (disparador_.disparo().tipo != Disparo::LIBRE && disparador_.en_marcha()) arma();
     pon_medidas();
 }
 
@@ -179,6 +399,7 @@ void Analizador::llegan(quint32 captura, quint64 t_desde, quint64 t_hasta, quint
                         quint64 hueco_hasta, const std::vector<proto::Cambio>& regs)
 {
     h_.anade(captura, t_desde, t_hasta, hueco_desde, hueco_hasta, regs);
+    if (disparador_.en_marcha()) mira_disparo();
     visor_->actualiza();
 }
 

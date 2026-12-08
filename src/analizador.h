@@ -13,6 +13,10 @@
 //     recuerda por placa (`Configuracion::sondas`);
 //   * EN MEDIO, el visor (`visor_ondas.h`), con «Ajustar», «Seguir» y
 //     «Exportar VCD…»;
+//   * el DISPARO (fase D, `disparo.h`): sin disparo la vista sigue el final;
+//     con él -flanco, nivel o patrón-, se queda quieta alrededor del
+//     instante que lo cumple, con la parte de antes que se diga, en modo
+//     único, normal o automático; «En marcha» o «Parado»;
 //   * ABAJO, las medidas: los dos cursores y lo que hay entre ellos -Δt y
 //     1/Δt-, y de la sonda elegida, entre los cursores o en lo que se ve, los
 //     flancos, el periodo, la frecuencia, el ciclo de trabajo y los pulsos.
@@ -25,11 +29,14 @@
 
 #include <QWidget>
 
+#include "disparo.h"
 #include "historia_ondas.h"
 #include "visor_ondas.h"
 
 class QCheckBox;
 class QComboBox;
+class QDoubleSpinBox;
+class QSpinBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -73,6 +80,18 @@ public:
         return h_.exporta_vcd(ruta, error);
     }
 
+    // El disparo: lo que dicen los controles. Cambiarlo lo arma
+    Disparo              disparo() const;
+    void                 pon_disparo(const Disparo& d);
+    Disparador::Modo     modo_disparo() const;
+    void                 pon_modo_disparo(Disparador::Modo m);
+    void                 pon_antes(int por_ciento);
+    // En marcha (busca) o parado (la vista, quieta)
+    void                 pon_en_marcha(bool si);
+    bool                 en_marcha() const;
+    const Disparador&    disparador() const { return disparador_; }
+    QString              estado_disparo() const;
+
 signals:
     // Que la ventana mande T_CAPTURA con estas sondas
     void pide_captura(const QStringList& sondas, bool completa);
@@ -83,6 +102,10 @@ private:
     void pinta_lista();
     void pon_medidas();
     void exporta_con_dialogo();
+    void rellena_sondas_disparo();
+    void arma();
+    void mira_disparo();
+    void pinta_estado();
 
     HistoriaOndas h_;
     QStringList   sondas_, candidatos_;
@@ -94,6 +117,16 @@ private:
     QLabel*       lista_ = nullptr;
     QLabel*       medidas_ = nullptr;
     QStringListModel* modelo_completa_ = nullptr;
+    Disparador    disparador_;
+    QComboBox*    tipo_ = nullptr;
+    QComboBox*    sonda_disparo_ = nullptr;
+    QComboBox*    sentido_ = nullptr;
+    QDoubleSpinBox* nivel_ = nullptr;
+    QLineEdit*    patron_ = nullptr;
+    QComboBox*    modo_disparo_ = nullptr;
+    QSpinBox*     antes_ = nullptr;
+    QPushButton*  marcha_ = nullptr;
+    QLabel*       estado_ = nullptr;
 };
 
 } // namespace mcusim

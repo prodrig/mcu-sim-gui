@@ -44,7 +44,9 @@ La **contraparte de visualización gráfica de
 > trabajo, pulsos) y «Exportar VCD…» (`doc/guia de usuario.md` §4.5). Las
 > sondas también se eligen y se quitan **con el botón derecho en la
 > ilustración**: el menú trae las de ese punto —la pieza y la patilla—, con un
-> tick en las elegidas.
+> tick en las elegidas. Y desde la **fase D**, el **disparo** —flanco, nivel o patrón; único,
+> normal o automático; con la parte de antes que se diga— y las analógicas
+> como en un osciloscopio, del mínimo al máximo en cada columna.
 
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.

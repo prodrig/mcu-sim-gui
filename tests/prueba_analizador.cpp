@@ -24,14 +24,27 @@
 //       antes de T_ARRANCA; lo que llega se pinta; el autocompletado ofrece
 //       los nodos y los observables de la placa; y lo que se elige o se quita
 //       con el boton derecho en la ilustracion va a la pestaña, y al reves;
+//   A9  el disparo (fase D): el primer flanco de una digital, el cruce de un
+//       nivel por una exponencial -en tau·ln 2, no en un registro- y por una
+//       recta, un nivel que ya se cumple, y un patron de dos digitales;
+//   A10 el disparador: unico -el primero, y se para-, normal -la ultima
+//       adquisicion completa, y la que le falta lo de despues espera- y
+//       automatico -sin disparo en una vista, lo ultimo-;
+//   A11 el visor: una analogica con diez cambios por pixel llena su columna
+//       del minimo al maximo; y la linea naranja del disparo;
+//   A12 la pestaña con el disparo: el flanco, el modo unico que se para con
+//       la vista alrededor, otra vez en marcha, y sin disparo vuelve a seguir;
 //   A8  con MCU_SIM y MCU_SIM_SRC (si no, se salta): la ventana entera contra
 //       el mcu-sim de verdad y placas/sondas_demo.xml -un reloj, un contador,
 //       el condensador del reset y un LED-, con las sondas pedidas desde la
 //       pestaña antes de arrancar: llegan las cinco, la del condensador como
-//       una exponencial, y ck mide 100 kHz. Con MCU_SIM_GUI_CAPTURAS, la
+//       una exponencial, y ck mide 100 kHz; con un disparo normal en qd
+//       armado antes de arrancar, la vista alrededor de su ultima subida, y
+//       el cruce de 3 V de la exponencial de CR.tension. Con MCU_SIM_GUI_CAPTURAS, la
 //       pestaña en un PNG.
 // =============================================================================
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
 #include <QImage>
@@ -48,6 +61,7 @@
 
 #include "analizador.h"
 #include "comun.h"
+#include "disparo.h"
 #include "historia_ondas.h"
 #include "ilustracion.h"
 #include "ventana_principal.h"
@@ -362,6 +376,222 @@ int main(int argc, char** argv)
     }
 
     // -------------------------------------------------------------------------
+    std::printf("A9 El disparo: flanco, nivel y patron\n");
+    {
+        HistoriaOndas h;
+        h.empieza(9, {"ck", "c:analogica", "r:analogica", "a", "b"});
+        std::vector<Cambio> r = reloj(0, 10);
+        r.push_back(C(0, 1, CC_EXPONENCIAL, 0.f, 3.3f, 1e-5f));     // tau = 10 us
+        r.push_back(C(0, 2, CC_ANALOGICA, 0.f));
+        r.push_back(C(10 * US, 2, CC_RECTA, 2.f));                   // de 0 a 2 en 10 us
+        r.push_back(C(20 * US, 2, CC_ANALOGICA, 0.5f));              // y de golpe a 0,5
+        for (const auto& x : {C(0, 3, CC_0), C(5 * US, 3, CC_1), C(30 * US, 3, CC_0), C(0, 4, CC_0),
+                              C(12 * US, 4, CC_1), C(14 * US, 4, CC_0), C(40 * US, 4, CC_1)})
+            r.push_back(x);
+        std::sort(r.begin(), r.end(), [](const Cambio& a, const Cambio& b) { return a.t_ps < b.t_ps; });
+        h.anade(9, 0, 200 * US, 0, 0, r);
+        Disparo d;
+        d.tipo = Disparo::FLANCO;
+        d.sonda = "ck";
+        auto busca = [&](double t0) { return busca_disparo(h, d, t0, 200 * US); };
+        const double s1 = busca(0), s2 = busca(10 * US);
+        d.sentido = Disparo::BAJA;
+        const double b1 = busca(0);
+        d.sentido = Disparo::AMBOS;
+        const double a1 = busca(10 * US);
+        comprueba(s1 == 10 * US && s2 == 20 * US && b1 == 13 * US && a1 == 13 * US,
+                  "ck: sube en 10 us, y despues de 10 us en 20; baja en 13; cualquiera despues de 10, en 13");
+        d.sonda = "c";
+        d.nivel = 1.65;
+        d.sentido = Disparo::SUBE;
+        const double e = busca(0), esperado = 1e-5 * std::log(2.0) * 1e12;
+        d.sentido = Disparo::BAJA;
+        comprueba(std::fabs(e - esperado) < 10 && busca(0) < 0,
+                  "c: la exponencial cruza 1,65 V subiendo en tau·ln 2 = " + std::to_string(e / 1e6) +
+                      " us, al picosegundo; bajando, nunca");
+        d.sonda = "r:analogica";
+        d.nivel = 1.0;
+        d.sentido = Disparo::SUBE;
+        const double rs = busca(0);
+        d.sentido = Disparo::BAJA;
+        comprueba(std::fabs(rs - 5 * US) <= 1 && busca(0) == 20 * US,
+                  "r: la recta cruza 1 V en 5 us; y baja de golpe en 20 us");
+        d.tipo = Disparo::NIVEL;
+        d.sentido = Disparo::SUBE;
+        const double n1 = busca(0), n2 = busca(7 * US);
+        d.sonda = "ck";
+        d.sentido = Disparo::BAJA;
+        comprueba(std::fabs(n1 - 5 * US) <= 1 && n2 == 7 * US && busca(10.5 * US) == 13 * US,
+                  "nivel: r por encima de 1 V desde 5 us, y en 7 us ya lo esta; ck baja, en 13 us");
+        d.tipo = Disparo::PATRON;
+        QString err;
+        comprueba(Disparo::lee_patron("a=1, b=1 ck=X", d.patron, &err) && d.patron.size() == 2 &&
+                      !Disparo::lee_patron("a=2", d.patron, &err) && !err.isEmpty() &&
+                      Disparo::lee_patron("a=1 b=1", d.patron),
+                  "el patron se lee: NOMBRE=0, 1 o X");
+        comprueba(busca(0) == 12 * US && busca(13 * US) < 0,
+                  "patron a=1 b=1: empieza a cumplirse en 12 us; despues, nunca");
+        d.patron = {{"a", 1}, {"no_esta", 1}};
+        Disparo d2;
+        d2.tipo = Disparo::FLANCO;
+        d2.sonda = "no_esta";
+        comprueba(busca(0) < 0 && busca_disparo(h, d2, 0, 200 * US) < 0, "una sonda que no esta: nunca");
+    }
+
+    // -------------------------------------------------------------------------
+    std::printf("A10 El disparador: unico, normal y automatico\n");
+    {
+        std::vector<Cambio> todo = reloj(0, 30);
+        todo.push_back(C(0, 1, CC_0));
+        todo.push_back(C(0, 2, CC_0));
+        todo.push_back(C(150 * US, 2, CC_1));
+        std::sort(todo.begin(), todo.end(), [](const Cambio& a, const Cambio& b) { return a.t_ps < b.t_ps; });
+        HistoriaOndas h;
+        int trozo = 0;
+        auto llega = [&] {
+            // De 100 us en 100 us
+            std::vector<Cambio> r;
+            const quint64 a = quint64(trozo) * 100 * US, b = a + 100 * US;
+            for (const Cambio& c : todo)
+                if ((c.t_ps > a || (trozo == 0 && c.t_ps == 0)) && c.t_ps <= b) r.push_back(c);
+            h.anade(10, a, b, 0, 0, r);
+            ++trozo;
+        };
+        auto empieza = [&] {
+            h.empieza(10, {"ck", "quieto", "tarde"});
+            trozo = 0;
+        };
+        Disparo d;
+        d.tipo = Disparo::FLANCO;
+        d.sonda = "ck";
+        Disparador g;
+        g.pon(d);
+        g.pon_modo(Disparador::UNICO);
+        g.pon_antes(0.5);
+        empieza();
+        g.arma(0);
+        double t0 = -1;
+        llega();
+        const bool u1 = g.mira(h, 20 * US, t0);
+        llega();
+        double t0b = -1;
+        const bool u2 = g.mira(h, 20 * US, t0b);
+        comprueba(u1 && t0 == 0 && g.t_disparo() == 10 * US && g.estado() == Disparador::PARADO && !u2,
+                  "unico: el primer flanco, en 10 us, con la mitad de la vista antes; y se para");
+        g.pon_modo(Disparador::NORMAL);
+        empieza();
+        g.arma(0);
+        llega();
+        const bool n1 = g.mira(h, 20 * US, t0);
+        comprueba(n1 && g.t_disparo() == 90 * US && t0 == 80 * US && g.estado() == Disparador::DISPARADO &&
+                      g.disparos() == 10,
+                  "normal: hasta 100 us, la ultima completa es la de 90 us (la de 100 us espera lo de "
+                  "despues); diez encontrados");
+        llega();
+        g.mira(h, 20 * US, t0);
+        comprueba(g.t_disparo() == 190 * US && g.disparos() == 20, "y con 100 us mas, la de 190 us");
+        d.sonda = "quieto";
+        g.pon(d);
+        empieza();
+        g.arma(0);
+        llega();
+        const bool q1 = g.mira(h, 20 * US, t0);
+        g.pon_modo(Disparador::AUTOMATICO);
+        empieza();
+        g.arma(0);
+        llega();
+        t0 = -1;
+        const bool q2 = g.mira(h, 20 * US, t0);
+        comprueba(!q1 && q2 && t0 == 80 * US && g.estado() == Disparador::SIN_DISPARO && g.t_disparo() < 0,
+                  "sin disparo: el normal no se mueve; el automatico, pasada una vista, enseña lo ultimo");
+        d.sonda = "tarde";
+        g.pon(d);
+        g.pon_modo(Disparador::UNICO);
+        g.pon_antes(0.25);
+        empieza();
+        g.arma(0);
+        llega();
+        const bool t1 = g.mira(h, 20 * US, t0);
+        const bool espera1 = g.estado() == Disparador::ESPERA;
+        llega();
+        const bool t2 = g.mira(h, 20 * US, t0);
+        comprueba(!t1 && espera1 && t2 && g.t_disparo() == 150 * US && t0 == 145 * US,
+                  "unico, con un disparo que llega mas tarde: espera, y luego con un cuarto de vista antes");
+    }
+
+    // -------------------------------------------------------------------------
+    std::printf("A11 El visor: el minimo y el maximo por columna, y el disparo\n");
+    {
+        HistoriaOndas h;
+        h.empieza(11, {"osc:analogica"});
+        std::vector<Cambio> r;
+        // 0 y 3,3 V cada 10 ns durante 10 us: diez cambios por pixel
+        for (int i = 0; i < 1000; ++i) r.push_back(C(quint64(i) * 10000, 0, CC_ANALOGICA, i % 2 ? 3.3f : 0.f));
+        r.push_back(C(10 * US, 0, CC_ANALOGICA, 0.f));
+        h.anade(11, 0, 50 * US, 0, 0, r);
+        VisorOndas v;
+        v.resize(VisorOndas::ANCHO_NOMBRES + 500, 200);
+        v.pon_historia(&h);
+        v.pon_seguir(false);
+        v.pon_vista(0, 50 * US);
+        v.pon_disparo(25 * US);
+        const QImage im = v.grab().toImage();
+        const QRect f = v.fila(0);
+        auto azul = [](const QColor& c) { return c.blue() > 150 && c.red() < 100; };
+        int llenos = 0, total = 0;
+        for (int y = f.top() + 10; y < f.bottom() - 10; ++y, ++total)
+            if (azul(pixel(im, v.x_de(5 * US) + 0.5, y))) ++llenos;
+        comprueba(llenos == total, "en 5 us, la columna llena de 0 a 3,3 V (" + std::to_string(llenos) + "/" +
+                                       std::to_string(total) + "): se ve todo lo que oscila, no un punto");
+        comprueba(!azul(pixel(im, v.x_de(30 * US) + 0.5, f.top() + 10)) &&
+                      azul(pixel(im, v.x_de(30 * US) + 0.5, f.bottom() - 4 - 0.08 / 1.16 * (f.height() - 8))),
+                  "en 30 us, quieta a 0 V: solo la linea de abajo");
+        const QColor o = pixel(im, v.x_de(25 * US), f.center().y());
+        comprueba(o.red() > 200 && o.green() > 90 && o.green() < 160 && o.blue() < 60,
+                  "el disparo, en 25 us: una linea naranja");
+    }
+
+    // -------------------------------------------------------------------------
+    std::printf("A12 La pestana con el disparo\n");
+    {
+        Analizador an;
+        an.resize(1000, 400);
+        an.pon_sondas({"ck", "otra"});
+        an.empieza(12);
+        an.visor()->pon_vista(0, 40 * US);
+        Disparo d;
+        d.tipo = Disparo::FLANCO;
+        d.sonda = "ck";
+        an.pon_modo_disparo(Disparador::UNICO);
+        an.pon_antes(50);
+        an.pon_disparo(d);
+        auto* patron = an.findChild<QLineEdit*>("disparo_patron");
+        auto* marcha = an.findChild<QPushButton*>("disparo_marcha");
+        comprueba(an.en_marcha() && patron && patron->isHidden() && marcha && marcha->isChecked() &&
+                      an.estado_disparo().startsWith("Esperando"),
+                  "un flanco: armado, esperando, sin el patron a la vista");
+        std::vector<Cambio> r = reloj(0, 20);
+        r.push_back(C(0, 1, CC_0));
+        std::sort(r.begin(), r.end(), [](const Cambio& a, const Cambio& b) { return a.t_ps < b.t_ps; });
+        std::vector<Cambio> r1, r2;
+        for (const Cambio& c : r) (c.t_ps <= 100 * US ? r1 : r2).push_back(c);
+        an.llegan(12, 0, 100 * US, 0, 0, r1);
+        comprueba(an.visor()->disparo() == 10 * US && an.visor()->t0() == -10.0 * US &&
+                      an.visor()->t1() == 30 * US && !an.en_marcha() && !marcha->isChecked() &&
+                      an.estado_disparo().contains(QString::fromUtf8("10 µs")) && !an.visor()->seguir(),
+                  "unico: la vista, alrededor del flanco de 10 us, y parado: " + an.estado_disparo().toStdString());
+        an.pon_en_marcha(true);
+        an.llegan(12, 100 * US, 200 * US, 0, 0, r2);
+        comprueba(an.visor()->disparo() == 110 * US && an.visor()->t0() == 90 * US && !an.en_marcha(),
+                  "en marcha otra vez: busca desde lo que habia, y el siguiente es el de 110 us");
+        d.tipo = Disparo::LIBRE;
+        an.pon_disparo(d);
+        auto* seguir = an.findChild<QCheckBox*>();
+        comprueba(an.visor()->disparo() < 0 && seguir && seguir->isEnabled() && !an.en_marcha(),
+                  "sin disparo: sin la linea, y se puede volver a seguir");
+    }
+
+    // -------------------------------------------------------------------------
     std::printf("A8 La ventana entera contra mcu-sim\n");
     const QString sim = qEnvironmentVariable("MCU_SIM"), src = qEnvironmentVariable("MCU_SIM_SRC");
     if (sim.isEmpty() || src.isEmpty()) {
@@ -382,6 +612,14 @@ int main(int argc, char** argv)
         comprueba(espera([&] { return arr && arr->isEnabled(); }, 20000), "mcu-sim saluda y espera");
         auto* an = v.analizador();
         comprueba(an->sondas().size() == 6, "con las seis sondas recordadas de la placa");
+        // El disparo, armado antes de arrancar: cada subida de qd, en normal
+        an->visor()->pon_vista(0, 60 * US);
+        Disparo dq;
+        dq.tipo = Disparo::FLANCO;
+        dq.sonda = "qd";
+        an->pon_modo_disparo(Disparador::NORMAL);
+        an->pon_antes(50);
+        an->pon_disparo(dq);
         arr->click();
         espera([&] { return p.state() == QProcess::NotRunning; }, 30000);
         espera([&] { return an->historia().t_hasta() >= 300 * US; }, 5000);
@@ -393,10 +631,32 @@ int main(int argc, char** argv)
         for (const Cambio& x : h.registros(4)) exp = exp || x.clase == CC_EXPONENCIAL;
         comprueba(exp && h.analogica(3) && h.analogica(4), "CR.tension, como una exponencial; clr, analogica");
         comprueba(std::fabs(h.mide(0, 0, 300 * US).frecuencia_hz - 1e5) < 1e-3, "ck mide 100 kHz");
+        // La ultima subida de qd con 30 us detras: la que enseña el disparo
+        double ultima = -1;
+        for (double t = h.flanco(2, 0, false); t >= 0; t = h.flanco(2, t, false))
+            if (h.valor(2, t).clase == CC_1 && t + 30 * US <= double(h.t_hasta())) ultima = t;
+        comprueba(ultima > 0 && an->disparador().t_disparo() == ultima &&
+                      std::fabs(an->visor()->t0() - (ultima - 30 * US)) < 1,
+                  "disparo normal en qd: la vista, alrededor de su ultima subida completa, en " +
+                      VisorOndas::tiempo(ultima).toStdString());
+        Disparo dc;
+        dc.tipo = Disparo::FLANCO;
+        dc.sonda = "CR.tension";
+        dc.nivel = 3.0;
+        dc.sentido = Disparo::BAJA;
+        const double tc = busca_disparo(h, dc, 0, double(h.t_hasta()));
+        // De 3,3 V con tau = 10 k x 100 pF = 1 us: 3 V en 1 us x ln(3,3/3) = 95,3 ns
+        comprueba(tc > 0 && std::fabs(h.valor(4, tc).v - 3.0) < 1e-3 &&
+                      std::fabs(tc - 1e6 * std::log(3.3 / 3.0)) < 2000,
+                  "CR.tension, al descargarse, cruza 3 V en " + VisorOndas::tiempo(tc).toStdString() +
+                      ", en su exponencial: alli vale " + std::to_string(h.valor(4, tc).v));
         if (qEnvironmentVariableIsSet("MCU_SIM_GUI_CAPTURAS")) {
             auto* tabs = v.findChild<QTabWidget*>("abajo");
             tabs->setCurrentWidget(an);
             an->resize(1100, 520);
+            an->grab().save(qEnvironmentVariable("MCU_SIM_GUI_CAPTURAS") + "/analizador_disparo.png");
+            Disparo libre;
+            an->pon_disparo(libre);
             an->visor()->pon_vista(0, 60 * US);
             an->visor()->pon_cursores(10 * US, 30 * US);
             an->grab().save(qEnvironmentVariable("MCU_SIM_GUI_CAPTURAS") + "/analizador_demo.png");
