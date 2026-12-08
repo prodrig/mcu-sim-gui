@@ -30,6 +30,13 @@ La **contraparte de visualización gráfica de
 > color cada uno, por la unidad `nivel` de sus observables y sin saber qué es
 > un 7400.
 
+> **El analizador lógico, fase B** (rama `logica`, `doc/analisis_analizador_logico.md`
+> de `mcu-sim`): el protocolo ya trae **cada cambio** de unas sondas elegidas
+> —`T_CAPTURA` las pide, con la sintaxis de la `--sonda` de `mcu-sim`, y
+> `T_CAMBIOS` trae cada flanco en su picosegundo, con huecos dichos o con la
+> simulación esperando a la ventana— y `Sesion` lo entrega en `cambios()`
+> (`doc/protocolo.md` §4.1 y §4.2). El visor de ondas es la fase C.
+
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.
 > Lo que hay hoy:

@@ -33,7 +33,9 @@
 // las LaunchPad FR5969, FR5994 y FR6989. Y G12, desde la rama logica (L3
 // de su doc/analisis_logica_7400.md): el banco del 74HC00, sus 12
 // observables de unidad `nivel`, un hilo en su dibujo por cada uno, y la NAND
-// en las muestras.
+// en las muestras. Y G13, desde la fase B de su analizador lógico: las
+// sondas de `placas/sondas_demo.xml` pedidas con T_CAPTURA, y en T_CAMBIOS
+// cada flanco del reloj de 100 kHz y del contador, en su picosegundo.
 //
 // Necesita un `mcu-sim` compilado y su árbol de fuentes, porque las placas y
 // los firmwares están allí. Se le dicen con dos variables de entorno:
@@ -952,6 +954,58 @@ int main(int argc, char** argv)
                   "a los 30 ms, los dos pulsados: 1A y 1B a 1, y 1Y a 0");
         comprueba(t60.value(quint16(b), -1) == 0.f && t60.value(quint16(y), -1) == 1.f,
                   "y a los 60 ms, con SB suelto, 1Y otra vez a 1");
+        const bool acabo = p.state() == QProcess::NotRunning || p.waitForFinished(30000);
+        comprueba(acabo && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
+                  "y mcu-sim termina con codigo 0");
+    }
+    // -------------------------------------------------------------------------
+    std::printf("G13 Las sondas: T_CAPTURA y cada cambio en T_CAMBIOS\n");
+    {
+        Sesion s;
+        s.escucha(QHostAddress::LocalHost, 0);
+        int listos = 0, fines = 0;
+        QVector<QVector<QPair<quint64, int>>> ondas(3);
+        QStringList infos;
+        quint32 cap = 0;
+        bool contiguos = true;
+        quint64 hasta = 0;
+        QObject::connect(&s, &Sesion::listo, [&] { ++listos; });
+        QObject::connect(&s, &Sesion::fin, [&](quint32, qint32, quint64) { ++fines; });
+        QObject::connect(&s, &Sesion::aviso, [&](quint32 n, quint64, const QString&, const QString& x) {
+            if (n == N_INFO && x.startsWith("captura 3")) infos << x;
+        });
+        QObject::connect(&s, &Sesion::cambios, [&](quint32 c, quint64 t0, quint64 t1, quint64, quint64,
+                                                   const std::vector<Cambio>& r) {
+            cap = c;
+            if (t0 != hasta) contiguos = false;
+            hasta = t1;
+            for (const Cambio& x : r) {
+                auto& o = ondas[int(x.sonda)];
+                if (!o.isEmpty() && o.last().first == x.t_ps) o.last().second = x.clase;
+                else if (o.isEmpty() || o.last().second != x.clase) o.push_back({x.t_ps, int(x.clase)});
+            }
+        });
+        QProcess p;
+        p.setWorkingDirectory(src);
+        p.start(sim, {"placas/sondas_demo.xml", "--ms=1",
+                      "--gui", QStringLiteral("127.0.0.1:%1").arg(s.puerto())});
+        comprueba(espera([&] { return listos == 1; }, 20000), "saluda");
+        comprueba(s.captura(3, {"ck", "qa", "LD1.encendido"}), "captura() de ck, qa y LD1.encendido");
+        comprueba(s.arranca(RIT_LIBRE) && espera([&] { return fines == 1; }, 30000),
+                  "y 1 ms simulado");
+        comprueba(infos.size() == 1 && infos[0].contains("3 sondas") &&
+                      infos[0].contains("0 ck: nodo ck, digital"),
+                  "el modelo dice que es cada sonda");
+        comprueba(cap == 3 && contiguos && s.huecos() == 0,
+                  "los T_CAMBIOS, de la captura 3, uno detras de otro y sin huecos");
+        bool cada5 = ondas[0].size() > 150;
+        for (int k = 2; k < ondas[0].size(); ++k)
+            cada5 = cada5 && ondas[0][k].first - ondas[0][k - 1].first == 5000000ull;
+        comprueba(cada5, QString("ck, el reloj de 100 kHz: %1 cambios, cada 5 us exactos, en "
+                                 "picosegundos").arg(ondas[0].size()).toUtf8().constData());
+        comprueba(ondas[1].size() > 80 && ondas[1].size() * 2 >= ondas[0].size() - 4,
+                  "qa, la mitad de cambios que el reloj");
+        comprueba(ondas[2].size() > 4, "y LD1.encendido, un observable muestreado, tambien");
         const bool acabo = p.state() == QProcess::NotRunning || p.waitForFinished(30000);
         comprueba(acabo && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
                   "y mcu-sim termina con codigo 0");

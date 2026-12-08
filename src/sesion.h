@@ -45,6 +45,15 @@
 //                    T_PARA. `para()` vale antes de arrancar y en marcha;
 //   `pausada()`   -> lo que dijo el último T_ESTADO. La pausa la decide el
 //                    modelo: hasta que no lo dice, no está en pausa.
+//
+// Y desde la fase B del analizador lógico (doc/analisis_analizador_logico.md
+// de mcu-sim), las sondas:
+//
+//   `captura()`   -> T_CAPTURA: qué sondas, con la sintaxis de `--sonda`, y qué
+//                    hacer si esto no lee (con huecos, o la simulación espera);
+//   T_CAMBIOS     -> `cambios()`, cada cambio de cada sonda con su instante en
+//                    picosegundos, y el hueco si lo hay. Lo que no mide lo que
+//                    dice se avisa con `problema()` y se salta.
 //   `congelada()` -> lo mismo con F_CONGELADA: `--stopped-core-stops-sim` y un
 //                    núcleo parado por el depurador; el tiempo no avanza, y
 //                    el modelo sigue atendiendo.
@@ -56,6 +65,8 @@
 #include <QHash>
 #include <QObject>
 #include <QString>
+
+#include <vector>
 
 #include "conexion.h"
 #include "placa.h"
@@ -133,6 +144,15 @@ public:
     bool envia_serie(quint16 pieza, const QByteArray& bytes);
     bool puede_enviar_serie() const { return estado_ == Estado::Corriendo; }
 
+    // T_CAPTURA (fase B del analizador lógico): `sondas`, una por elemento,
+    // como `--sonda` -`PA5`, `N/u0.PA5:analogica:0.01`, `LD1.encendido`-; la
+    // sonda k es la k-ésima. `id` vuelve en cada T_CAMBIOS. Vacía, la apaga.
+    // Antes de arrancar (graba desde t = 0) o en marcha; false si no.
+    bool captura(quint32 id, const QStringList& sondas, quint32 modo = proto::CAP_HUECOS,
+                 quint32 max_cambios = 0, quint64 periodo_ns = 0);
+    quint64 registros() const { return registros_; }   // los de T_CAMBIOS
+    quint64 huecos() const { return huecos_; }
+
     // Instantáneas que el modelo dice haber tirado porque esto no leía.
     quint64 perdidas() const { return perdidas_; }
 
@@ -164,6 +184,12 @@ signals:
                 float brillo);
     // Lo que ha mandado el MCU por el puente serie en memoria de `pieza`
     void serie(quint16 pieza, quint64 t_sim_ns, const QByteArray& bytes);
+    // Fase B del analizador lógico: un T_CAMBIOS. Los registros cubren
+    // [t_desde_ps, t_hasta_ps]; si hueco_hasta_ps > hueco_desde_ps, en ese
+    // trozo se tiró lo que pasó, y en hueco_hasta_ps viene un registro por
+    // sonda con su valor de entonces
+    void cambios(quint32 captura, quint64 t_desde_ps, quint64 t_hasta_ps, quint64 hueco_desde_ps,
+                 quint64 hueco_hasta_ps, const std::vector<mcusim::proto::Cambio>& registros);
     // Fase 5
     void orden_hecha(quint64 t_sim_ns, quint16 pieza, quint16 mando, float valor,
                      quint32 resultado);
@@ -190,6 +216,8 @@ private:
     };
     QHash<quint16, UltimaImagen> imagenes_;
     quint64                 trozos_ = 0;
+    quint64                 registros_ = 0, huecos_ = 0;
+    std::vector<proto::Cambio> regs_;
 public:
     quint64 trozos() const { return trozos_; }   // T_IMAGEN_RECT aplicados
 };

@@ -173,6 +173,7 @@ Y lo que se ha añadido **sin subir la versión**, porque una ventana o un
 | :--- | :--- |
 | 2026-10-31 | `T_IMAGEN_RECT`, los trozos de una imagen, solo para una GUI que dice `imagen_parcial=1` en `T_VERSION` (§4.1) |
 | 2026-11-03 | `<vista3d>` en `T_PLACA`, la forma en 3D de una placa, y la imagen `alturas` de una `Pieza` (abajo) |
+| 2026-12-08 | `T_CAPTURA` y `T_CAMBIOS`, las sondas del analizador lógico: cada cambio con su instante (§4.1 y §4.2). Un `mcu-sim` anterior salta el `T_CAPTURA` y no manda nunca `T_CAMBIOS` |
 
 Las dos se hablan: una ventana de la 2 con un `mcu-sim` de la 1 elige la 1, y
 un `mcu-sim` de la 2 con una ventana de la 1 le manda un sistema con la raíz
@@ -557,6 +558,49 @@ a igual instante, primero el eco.
 
 **`T_FIN`** — motivo y código de salida. Después de mandarlo el modelo cierra.
 
+**`T_CAMBIOS`** (`0x0018`, añadido el 2026-12-08 sin subir la versión: no llega
+nunca sin un `T_CAPTURA` que lo pida) — **cada cambio** de las sondas de
+`T_CAPTURA` (§4.2), con su instante exacto: el analizador lógico, fase B de
+`doc/analisis_analizador_logico.md` de `mcu-sim`. `CabCambios` (40 bytes) y
+detrás `n` registros en orden de tiempo:
+
+| Campo | Qué |
+| :--- | :--- |
+| `varint dt` | picosegundos desde el registro anterior; el primero, desde `t_desde_ps` |
+| `varint sonda·4 + clase` | la sonda k es la línea k de `T_CAPTURA`; clase 0 = 0, 1 = 1, 2 = Z (el nodo flota), 3 = analógica |
+| `float` | solo con la clase 3: el valor |
+
+(`varint`: LEB128 sin signo, 7 bits por byte, el bajo primero.) Un flanco
+digital son unos 3 bytes. Las reglas:
+
+* el **primero** de una captura trae un registro por sonda, en el instante en
+  que empieza: los valores de partida;
+* cada uno **cubre** `[t_desde_ps, t_hasta_ps]` y el siguiente empieza donde
+  acabó: entre medias ninguna sonda ha cambiado. **A igual instante vale el
+  último** —los deltas de SystemC no llegan—;
+* **lo que no cambia no se manda**: una digital que vuelve a dar lo mismo, o
+  una analógica que se mueve menos que su **banda muerta** (1 mV en un nodo, la
+  milésima de la escala en un observable, si `T_CAPTURA` no dice otra);
+* `captura` es el `id` del `T_CAPTURA`: la ventana sabe de cuál es cada uno;
+* un **hueco** —`hueco_hasta_ps > hueco_desde_ps`— dice que en ese trozo se
+  tiró lo que pasó (abajo), y en `hueco_hasta_ps` viene un registro por sonda
+  con su valor de entonces.
+
+Los cambios esperan en la cola de la captura y salen en cada vuelta del enlace
+(cada 100 µs simulados), a trozos de 64 kB como mucho, detrás de las
+instantáneas. **Si la ventana no lee**, lo dice el modo del `T_CAPTURA`:
+
+* **`CAP_HUECOS`** (el de omisión): la cola no pasa de `max_cambios`
+  registros (262 144 por omisión). Lo que llega con ella llena **se tira**, y la
+  simulación no espera; cuando la cola baja a la mitad, el hueco;
+* **`CAP_COMPLETA`**: no se tira nada. El enlace **no cede el hilo** —la
+  simulación no avanza— mientras la captura tenga algo o la salida pase de sus
+  256 kB; entre tanto atiende `T_PING`, `T_PARA`, `T_PAUSA` y otro
+  `T_CAPTURA`, como en la pausa. El modelo va al paso de la ventana.
+
+La ventana lo lee con `lee_cambios()` de `src/proto_io.h` —el mismo código que
+lo escribe, `pon_cambio()`— y `Sesion` lo entrega en `cambios()`.
+
 ### 4.2 De la pantalla al modelo
 
 Las atiende el **enlace** (`parts/enlace_gui.h` en `mcu-sim`), un `SC_THREAD`
@@ -651,6 +695,30 @@ omisión) se tira, y un `T_AVISO` lo dice; también uno a una pieza que no es un
 puente en memoria, sin cabecera o que no mide lo que dice. **Antes de
 `T_ARRANCA` no vale**: el saludo lo salta, como lo que no conoce. La ventana
 solo deja mandar con la simulación en marcha.
+
+**`T_CAPTURA`** (`0x800A`, añadido el 2026-12-08 sin subir la versión) — qué
+sondas grabar con cada cambio, para `T_CAMBIOS` (§4.1). `CabCaptura` (24 bytes:
+`id`, que vuelve en cada `T_CAMBIOS`; `modo`, `CAP_HUECOS` o `CAP_COMPLETA`;
+`max_cambios`, 0 = 262 144; y `periodo_ns`, cada cuánto se miran las sondas de
+observable, 0 = 1 µs) y detrás **texto UTF-8, una sonda por línea**, con la
+sintaxis de la `--sonda` de `mcu-sim`:
+
+    REF[:digital|analogica[:umbral|banda]]
+
+REF es un nodo (`PA5`, `N/u0.PA5`, `S/J5.3`) o lo que deja ver una pieza
+(`LD1.encendido`, `C1.tension`). Un nodo es digital por omisión, con 1,65 V de
+umbral; un observable, digital si su escala es de 0 a 1. El tercer campo es el
+umbral de una digital o la banda muerta de una analógica. Las reglas:
+
+* **reemplaza** a la anterior —lo que quedaba de ella sale antes—; sin líneas,
+  la apaga;
+* si una sonda no vale —no existe, un tipo o un modo que no existen, la misma
+  dos veces, sin cabecera— **no se aplica ninguna**, sigue la anterior, y un
+  `T_AVISO` dice por qué. Si vale, un `T_AVISO` de `N_INFO` dice qué es cada
+  una («0 ck: nodo ck, digital, umbral 1.65 V»);
+* **antes de `T_ARRANCA`** se guarda el último, como `T_SUSCRIBE`, y graba
+  desde t = 0;
+* si la ventana se va, se apaga.
 
 ## 5. Las órdenes, que es la parte con miga
 
