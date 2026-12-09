@@ -1,5 +1,7 @@
 #include "dialogo_lanzamiento.h"
 
+#include "carpetas_ui.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -192,7 +194,7 @@ bool DialogoLanzamiento::pide_mcus()
     const QString exe = exe_->text().trimmed();
     const QString placa = cfg_.argumentos.value(QStringLiteral("placa")).trimmed();
     if (exe.isEmpty() || placa.isEmpty()) return false;
-    QStringList extra;
+    QStringList extra = cfg_.argumentos_busqueda();
     const QString mcu = cfg_.argumentos.value(QStringLiteral("--mcu"));
     if (!mcu.isEmpty()) extra << QStringLiteral("--mcu=") + mcu;
     QString e;
@@ -214,7 +216,7 @@ bool DialogoLanzamiento::pide_memorias()
     const QString exe = exe_->text().trimmed();
     const QString placa = cfg_.argumentos.value(QStringLiteral("placa")).trimmed();
     if (exe.isEmpty() || placa.isEmpty()) return false;
-    QStringList extra;
+    QStringList extra = cfg_.argumentos_busqueda();
     const QString mcu = cfg_.argumentos.value(QStringLiteral("--mcu"));
     if (!mcu.isEmpty()) extra << QStringLiteral("--mcu=") + mcu;
     QString e;
@@ -226,6 +228,33 @@ bool DialogoLanzamiento::pide_memorias()
         return false;
     }
     return true;
+}
+
+void DialogoLanzamiento::elige_del_catalogo(QLineEdit* e)
+{
+    DialogoCarpetas d(cfg_.carpetas_absolutas(), true, this);
+    d.setObjectName(QStringLiteral("dialogo_catalogo"));
+    if (d.exec() != QDialog::Accepted) return;
+    if (d.lista() != cfg_.carpetas_absolutas()) {
+        cfg_.carpetas_busqueda = d.lista();
+        cfg_.carpetas_dadas = true;
+        actualiza();
+    }
+    if (const EntradaCatalogo* x = d.elegida()) pon_del_catalogo(e, x->ruta);
+}
+
+void DialogoLanzamiento::pon_del_catalogo(QLineEdit* e, const QString& ruta)
+{
+    // Por su nombre si así se encuentra desde el directorio de trabajo; si no,
+    // con su ruta, relativa a él si cuelga de él
+    const QString dir = cfg_.absoluta(dir_->text().trimmed());
+    QString t = nombre_si_se_encuentra(ruta, dir, cfg_.carpetas_absolutas());
+    if (t.isEmpty()) {
+        const QString rel = QDir(dir).relativeFilePath(ruta);
+        t = rel.startsWith(QLatin1String("..")) ? ruta : rel;
+    }
+    e->setText(t);
+    emit e->editingFinished();
 }
 
 void DialogoLanzamiento::pon_memorias(const QVector<MemoriaCli>& m)
@@ -320,9 +349,20 @@ void DialogoLanzamiento::construye()
         w_.insert(p.nombre, e);
         const QString filtro = p.filtro.isEmpty() ? QString()
                                                   : QStringLiteral("%1 (%2);;* (*)").arg(p.nombre, p.filtro);
-        forma_->addRow(p.nombre, con_examinar(e, campos_, filtro, [this] {
-                           return cfg_.absoluta(dir_->text().trimmed());
-                       }));
+        QWidget* fila = con_examinar(e, campos_, filtro, [this] {
+            return cfg_.absoluta(dir_->text().trimmed());
+        });
+        // La placa, también del catálogo de las carpetas de búsqueda: por su
+        // nombre, sin ruta, si así se encuentra
+        if (p.nombre == QLatin1String("placa")) {
+            auto* cat = new QPushButton(tr("Catalogo…"), fila);
+            cat->setObjectName(QStringLiteral("catalogo"));
+            cat->setToolTip(tr("Elegir la placa o el sistema de las carpetas de busqueda, y "
+                               "cambiar esas carpetas"));
+            static_cast<QHBoxLayout*>(fila->layout())->addWidget(cat);
+            connect(cat, &QPushButton::clicked, this, [this, e] { elige_del_catalogo(e); });
+        }
+        forma_->addRow(p.nombre, fila);
     }
 
     // El contenido de cada memoria no volatil: su fichero Intel HEX
@@ -490,7 +530,7 @@ void DialogoLanzamiento::actualiza()
         lanzar_->setEnabled(false);
         return;
     }
-    QStringList todo = l;
+    QStringList todo = c.argumentos_busqueda() + l;
     todo << QStringLiteral("--gui") << destino_;
     orden_->setText(tr("<code>%1</code>")
                         .arg(como_texto(c.ejecutable.isEmpty() ? QStringLiteral("mcu-sim")

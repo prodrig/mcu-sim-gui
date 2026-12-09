@@ -7,7 +7,8 @@
 // lo que dice mcu-sim al validar. Deshacer y rehacer guardan el documento
 // entero: es pequeño, y así no hay orden que se olvide de deshacer algo.
 //
-// La configuración -la ruta de mcu-sim y la última carpeta- va en
+// La configuración -la ruta de mcu-sim, la última carpeta y las carpetas de
+// búsqueda de placas y sistemas- va en
 // mcu-sim-build.json, en la carpeta de configuración del usuario; la
 // biblioteca, con su índice y sus miniaturas, en la de datos.
 // =============================================================================
@@ -37,6 +38,12 @@ struct ConfigBuild {
     QString ruta;              // el fichero
     QString mcu_sim;           // el ejecutable, para validar
     QString ultima_carpeta;
+    // Las carpetas de búsqueda de placas y sistemas (carpetas_busqueda.h), en
+    // el orden en que se busca; `carpetas_dadas`, si el fichero las dice. Sin
+    // decir, la carpeta placas/ de mcu-sim si se encuentra
+    QStringList carpetas;
+    bool        carpetas_dadas = false;
+    QStringList carpetas_absolutas() const;
     static ConfigBuild lee(const QString& ruta = QString());
     bool guarda() const;
     static QString ruta_por_omision();
@@ -75,6 +82,11 @@ public:
     bool exporta_a(const QString& ruta, bool pregunta = false);
     void nuevo();
     void nuevo_sistema();
+    // Las carpetas de búsqueda: ponerlas (se guardan y valen desde ya para
+    // leer y escribir sistemas y para validar), y sus diálogos
+    void pon_carpetas(const QStringList& l);
+    bool edita_carpetas();
+    bool abre_del_catalogo();
 
 protected:
     void closeEvent(QCloseEvent* e) override;

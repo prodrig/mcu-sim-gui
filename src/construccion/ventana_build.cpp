@@ -1,5 +1,9 @@
 #include "ventana_build.h"
 
+#include "carpetas_ui.h"
+
+#include <QJsonArray>
+
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
@@ -62,9 +66,22 @@ ConfigBuild ConfigBuild::lee(const QString& r)
         const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
         c.mcu_sim = o.value(QLatin1String("mcu_sim")).toString();
         c.ultima_carpeta = o.value(QLatin1String("ultima_carpeta")).toString();
+        if (o.contains(QLatin1String("carpetas_busqueda"))) {
+            c.carpetas_dadas = true;
+            for (const QJsonValue& v : o.value(QLatin1String("carpetas_busqueda")).toArray())
+                if (!v.toString().trimmed().isEmpty()) c.carpetas << v.toString();
+        }
     }
     if (c.mcu_sim.isEmpty()) c.mcu_sim = qEnvironmentVariable("MCU_SIM");
     return c;
+}
+
+QStringList ConfigBuild::carpetas_absolutas() const
+{
+    if (!carpetas_dadas) return carpetas_por_omision(mcu_sim);
+    QStringList l;
+    for (const QString& c : carpetas) l << QDir::cleanPath(QDir(QFileInfo(ruta).path()).absoluteFilePath(c));
+    return l;
 }
 
 bool ConfigBuild::guarda() const
@@ -75,6 +92,7 @@ bool ConfigBuild::guarda() const
     QJsonObject o;
     o.insert(QLatin1String("mcu_sim"), mcu_sim);
     o.insert(QLatin1String("ultima_carpeta"), ultima_carpeta);
+    if (carpetas_dadas) o.insert(QLatin1String("carpetas_busqueda"), QJsonArray::fromStringList(carpetas));
     f.write(QJsonDocument(o).toJson());
     return true;
 }
@@ -109,6 +127,8 @@ private:
 VentanaBuild::VentanaBuild(const QString& datos, const QString& config, QWidget* padre)
     : QMainWindow(padre), cfg_(ConfigBuild::lee(config))
 {
+    // Las carpetas de búsqueda valen desde ya: para leer los sistemas
+    pon_carpetas_globales(cfg_.carpetas_absolutas());
     const QString d = datos.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) : datos;
     bib_ = new Biblioteca(d);
     cat_ = new Catalogo(bib_);
@@ -161,6 +181,10 @@ VentanaBuild::VentanaBuild(const QString& datos, const QString& config, QWidget*
     auto* a_como = m_arch->addAction(QStringLiteral("Exportar &como…"), this, [this] { exporta_dialogo(true); });
     a_como->setShortcut(QKeySequence::SaveAs);
     m_arch->addSeparator();
+    m_arch->addAction(QStringLiteral("Abrir del &catálogo…"), this, [this] { abre_del_catalogo(); })
+        ->setObjectName(QStringLiteral("abrir_catalogo"));
+    m_arch->addAction(QStringLiteral("Carpetas de &búsqueda…"), this, [this] { edita_carpetas(); })
+        ->setObjectName(QStringLiteral("carpetas_busqueda"));
     m_arch->addAction(QStringLiteral("A&justes…"), this, &VentanaBuild::ajustes);
     m_arch->addSeparator();
     auto* a_salir = m_arch->addAction(QStringLiteral("&Salir"), this, &QWidget::close);
@@ -595,6 +619,8 @@ bool VentanaBuild::exporta_sistema(const QString& ruta, bool pregunta)
     // junto al sistema, con su dibujo
     for (PlacaSis& p : x.placas) {
         if (p.dentro || !QFileInfo(QDir(carpeta).relativeFilePath(p.ruta)).isAbsolute()) continue;
+        // Si se encuentra por su nombre en las carpetas de búsqueda, va así
+        if (!nombre_si_se_encuentra(p.ruta, carpeta, carpetas_globales()).isEmpty()) continue;
         if (pregunta &&
             QMessageBox::question(this, QStringLiteral("Guardar"),
                                   QStringLiteral("%1 está en otra unidad y el sistema no puede nombrarla con una ruta "
@@ -761,6 +787,42 @@ void VentanaBuild::valida_ahora()
     if (!v.lanzado) dice(QStringLiteral("no se pudo ejecutar %1").arg(cfg_.mcu_sim), true);
     else dice(QStringLiteral("%1\n%2").arg(v.valida ? QStringLiteral("✓ mcu-sim la valida") : QStringLiteral("✗ mcu-sim no la valida"),
                                            v.texto()), !v.valida);
+}
+
+void VentanaBuild::pon_carpetas(const QStringList& l)
+{
+    cfg_.carpetas = l;
+    cfg_.carpetas_dadas = true;
+    cfg_.guarda();
+    pon_carpetas_globales(cfg_.carpetas_absolutas());
+    dice(l.isEmpty() ? QStringLiteral("sin carpetas de búsqueda")
+                     : QStringLiteral("carpetas de búsqueda: %1").arg(l.join(QStringLiteral(", "))));
+}
+
+bool VentanaBuild::edita_carpetas()
+{
+    DialogoCarpetas d(cfg_.carpetas_absolutas(), false, this);
+    d.setObjectName(QStringLiteral("dialogo_carpetas"));
+    if (d.exec() != QDialog::Accepted) return false;
+    pon_carpetas(d.lista());
+    return true;
+}
+
+bool VentanaBuild::abre_del_catalogo()
+{
+    if (!puede_cerrar()) return false;
+    DialogoCarpetas d(cfg_.carpetas_absolutas(), true, this);
+    d.setObjectName(QStringLiteral("dialogo_catalogo"));
+    if (d.exec() != QDialog::Accepted) return false;
+    if (d.lista() != cfg_.carpetas_absolutas()) pon_carpetas(d.lista());
+    const EntradaCatalogo* x = d.elegida();
+    if (!x) return false;
+    QString e;
+    if (!abre(x->ruta, &e)) {
+        QMessageBox::warning(this, QStringLiteral("Abrir"), QStringLiteral("%1:\n%2").arg(x->ruta, e));
+        return false;
+    }
+    return true;
 }
 
 void VentanaBuild::ajustes()

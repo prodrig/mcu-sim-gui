@@ -21,6 +21,9 @@
 //     y su DISPARO (fase G), con los atributos de un <disparo>, en
 //     `analizador.disparos`. Sin nada guardado para una placa, vale lo que
 //     trae su <analizador>;
+//   * LAS CARPETAS DE BÚSQUEDA de placas y sistemas (carpetas_busqueda.h), en
+//     orden, en `busqueda.carpetas`: se le pasan a mcu-sim como `--buscar`.
+//     Sin la clave, la carpeta placas/ de mcu-sim si se encuentra;
 //   * y LAS DISPOSICIONES de la ilustración (plan §36): dónde se ha puesto
 //     cada placa, girada y escalada, y el lienzo, por placa o sistema. La
 //     clave dice el sistema y sus placas (`VistaIlustracion::clave_disposicion`);
@@ -72,6 +75,14 @@ struct Configuracion {
     bool        captura_completa = false;
     // Lo que puede ocupar lo capturado en la ventana, en MB
     int         analizador_mb = 64;
+    // Las carpetas de búsqueda de placas y sistemas, en el orden en que se
+    // busca; `carpetas_dadas`, si la configuración las dice (aunque sea vacía)
+    QStringList carpetas_busqueda;
+    bool        carpetas_dadas = false;
+    // Las de verdad: las dichas, absolutas; sin decir, las de omisión
+    QStringList carpetas_absolutas() const;
+    // «--buscar C1 --buscar C2…», para mcu-sim
+    QStringList argumentos_busqueda() const;
 
     // Lee `ruta`. Si no existe, la configuración por omisión con esa ruta —para
     // guardarla ahí— y true; false solo si existe y no se puede leer.

@@ -153,7 +153,7 @@ qt_add_library(sesion STATIC
     src/decodificadores.cpp
     src/decodificadores_superiores.cpp
 )
-target_link_libraries(sesion PUBLIC transporte)
+target_link_libraries(sesion PUBLIC transporte trazado)
 
 # La geometria de las lineas -curvas y tramos rectos- (G8 de
 # doc/analisis_build.md, D7): la comparten mcu-sim-gui y mcu-sim-build. Solo
@@ -161,9 +161,18 @@ target_link_libraries(sesion PUBLIC transporte)
 qt_add_library(trazado STATIC
     src/trazado.h
     src/trazado.cpp
+    src/carpetas_busqueda.h
+    src/carpetas_busqueda.cpp
 )
 target_include_directories(trazado PUBLIC src)
 target_link_libraries(trazado PUBLIC Qt6::Gui)
+
+# Las carpetas de busqueda de placas y sistemas: el dialogo, el mismo en las dos
+qt_add_library(carpetas_ui STATIC
+    src/carpetas_ui.h
+    src/carpetas_ui.cpp
+)
+target_link_libraries(carpetas_ui PUBLIC trazado Qt6::Widgets)
 
 # mcu-sim-build (G9 y G10 de doc/analisis_build.md): lo que no pinta -la
 # biblioteca y su cache, las fichas, el documento, las redes, la exportacion y
@@ -208,7 +217,7 @@ qt_add_library(construccion_ui STATIC
     src/construccion/ventana_build.h
     src/construccion/ventana_build.cpp
 )
-target_link_libraries(construccion_ui PUBLIC construccion Qt6::Widgets Qt6::Svg)
+target_link_libraries(construccion_ui PUBLIC construccion carpetas_ui Qt6::Widgets Qt6::Svg)
 
 qt_add_library(pantalla STATIC
     src/panel.h
@@ -230,7 +239,7 @@ qt_add_library(pantalla STATIC
     src/analizador.h
     src/analizador.cpp
 )
-target_link_libraries(pantalla PUBLIC sesion trazado Qt6::Widgets Qt6::Svg Qt6::SvgWidgets)
+target_link_libraries(pantalla PUBLIC sesion trazado carpetas_ui Qt6::Widgets Qt6::Svg Qt6::SvgWidgets)
 
 # La vista 3D, aparte: solo con Qt Quick 3D
 if(CON_3D)
@@ -324,6 +333,9 @@ if(BUILD_TESTING)
     prueba(prueba_build      tests/prueba_build.cpp      construccion_ui)
     prueba(prueba_reabre     tests/prueba_reabre.cpp     construccion)
     prueba(prueba_sistema    tests/prueba_sistema.cpp    construccion)
+    # Las carpetas de busqueda: las dos ventanas
+    prueba(prueba_carpetas   tests/prueba_carpetas.cpp   pantalla)
+    target_link_libraries(prueba_carpetas PRIVATE construccion_ui)
     foreach(_p prueba_biblioteca prueba_redes prueba_exporta prueba_build prueba_reabre prueba_sistema)
         target_link_libraries(${_p} PRIVATE Qt6::Network)
     endforeach()
@@ -355,6 +367,9 @@ if(BUILD_TESTING)
     # El segundo nivel: Modbus, registros y ST7735S; con MCU_SIM, la TFT de verdad
     add_test(NAME superiores COMMAND prueba_superiores)
     set_tests_properties(superiores PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # Las carpetas de busqueda de placas y sistemas; con MCU_SIM, contra mcu-sim
+    add_test(NAME carpetas COMMAND prueba_carpetas)
+    set_tests_properties(carpetas PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # La vista 3D: sin Qt Quick 3D, o sin con qué dibujar, se salta el dibujo;
     # con MCU_SIM y MCU_SIM_SRC, además, la fresadora 3020 de verdad
     # mcu-sim-build: con MCU_SIM_SRC (la biblioteca y las placas de mcu-sim);

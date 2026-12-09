@@ -14,6 +14,7 @@
 #include <QFileInfo>
 #include <QGraphicsItem>
 #include <QDir>
+#include <QRegularExpression>
 #include <QListWidget>
 #include <QComboBox>
 #include <QFormLayout>
@@ -77,6 +78,10 @@ int main(int argc, char** argv)
     }
     QTemporaryDir tmp;
     VentanaBuild v(tmp.path() + "/datos", tmp.path() + "/config.json");
+    // Sin carpetas de búsqueda: las placas de los sistemas, con su ruta
+    // relativa (con las de omisión -placas/ de mcu-sim- irían por su nombre;
+    // eso, al final de «un sistema del repositorio»)
+    v.pon_carpetas({});
     v.resize(1200, 800);
     v.show();
     Lienzo* l = v.lienzo();
@@ -422,6 +427,25 @@ int main(int argc, char** argv)
                   co.contains("giro=\"90\"") &&
                   co.contains("fichero=\"" + QDir(sdir).relativeFilePath(src + "/placas/ky040.xml") + "\""),
               "con sus comentarios, el giro y los ficheros relativos a la carpeta nueva");
+    // Con placas/ de mcu-sim en las carpetas de búsqueda: por su nombre, sin
+    // ruta; mcu-sim lo valida con --buscar, y se reabre igual
+    v.pon_carpetas({src + "/placas"});
+    comprueba(v.abre(src + "/placas/nucleo_f446re_servo.xml", &e), "otra vez nucleo_f446re_servo");
+    const QString por_nombre = sdir + "/catalogo/por_nombre.xml";
+    QDir().mkpath(sdir + "/catalogo");
+    comprueba(v.exporta_a(por_nombre), "con placas/ en las carpetas de busqueda, se guarda" +
+                                           std::string(v.config().mcu_sim.isEmpty() ? "" : ", validado"));
+    fs.setFileName(por_nombre);
+    fs.open(QIODevice::ReadOnly);
+    const QString pn = QString::fromUtf8(fs.readAll());
+    fs.close();
+    comprueba(pn.contains("fichero=\"ky040.xml\"") && pn.contains("fichero=\"nucleo_f446re.xml\"") &&
+                  !pn.contains(QRegularExpression("fichero=\"[^\"]*/")),
+              "con las placas por su nombre, sin ruta");
+    comprueba(v.abre(por_nombre, &e) && v.sistema().placas.size() == 4 &&
+                  v.sistema().placa("K")->ruta == QDir::cleanPath(src + "/placas/ky040.xml"),
+              "y se reabre, cada una de placas/ " + e.toStdString());
+    v.pon_carpetas({});
 
     std::printf("== una placa sin <build>, como sistema\n");
     comprueba(v.abre(src + "/placas/servo_sg90.xml", &e, VentanaBuild::ComoSistema) &&

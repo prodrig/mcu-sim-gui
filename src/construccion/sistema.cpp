@@ -1,5 +1,7 @@
 #include "sistema.h"
 
+#include "carpetas_busqueda.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -414,7 +416,12 @@ Sistema lee_sistema(const QString& texto, const QString& carpeta, QString* error
             p.fichero = h.atr(QStringLiteral("fichero"));
             p.dentro = !h.tiene(QStringLiteral("fichero"));
             if (p.dentro) p.texto_dentro = texto.mid(h.ini, h.fin - h.ini);
-            else p.ruta = QDir::cleanPath(QDir(carpeta).absoluteFilePath(p.fichero));
+            else {
+                // Junto al sistema y, si no, en las carpetas de búsqueda, en su
+                // orden (carpetas_busqueda.h): puede ir solo el nombre
+                p.ruta = busca_placa(p.fichero, carpeta, carpetas_globales());
+                if (p.ruta.isEmpty()) p.ruta = QDir::cleanPath(QDir(carpeta).absoluteFilePath(p.fichero));
+            }
             p.ilustracion = h.atr(QStringLiteral("ilustracion"));
             if (h.tiene(QStringLiteral("x")) && h.tiene(QStringLiteral("y"))) {
                 p.con_sitio = true;
@@ -495,6 +502,11 @@ QString texto_sistema(const Sistema& s, const QString& carpeta_destino, bool abs
         if (a && !a->dentro && a->ruta == p.ruta && QDir::cleanPath(carpeta) == QDir::cleanPath(s.carpeta) &&
             !p.fichero.isEmpty())
             return p.fichero;
+        // Una placa nueva, o el sistema en otra carpeta: SOLO SU NOMBRE si así
+        // se encuentra -junto al sistema o en las carpetas de búsqueda, sin
+        // otra del mismo nombre antes-; si no, la ruta relativa de siempre
+        const QString n = nombre_si_se_encuentra(p.ruta, carpeta, carpetas_globales());
+        if (!n.isEmpty()) return n;
         return QDir(carpeta).relativeFilePath(p.ruta);
     };
     auto ilustracion_de = [&](const PlacaSis& p) -> QString {

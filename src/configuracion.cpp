@@ -1,5 +1,7 @@
 #include "configuracion.h"
 
+#include "carpetas_busqueda.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -92,7 +94,26 @@ bool Configuracion::lee(const QString& ruta, Configuracion& c, QString& error)
     c.disparos = an.value(QStringLiteral("disparos")).toObject();
     c.captura_completa = an.value(QStringLiteral("completa")).toBool(false);
     c.analizador_mb = qBound(1, an.value(QStringLiteral("mb")).toInt(c.analizador_mb), 4096);
+    const QJsonObject bu = r.value(QStringLiteral("busqueda")).toObject();
+    if (bu.contains(QStringLiteral("carpetas"))) {
+        c.carpetas_dadas = true;
+        for (const QJsonValue& v : bu.value(QStringLiteral("carpetas")).toArray())
+            if (!v.toString().trimmed().isEmpty()) c.carpetas_busqueda << v.toString();
+    }
     return true;
+}
+
+QStringList Configuracion::carpetas_absolutas() const
+{
+    if (!carpetas_dadas) return carpetas_por_omision(ejecutable_absoluto(), directorio_absoluto());
+    QStringList l;
+    for (const QString& c : carpetas_busqueda) l << absoluta(c);
+    return l;
+}
+
+QStringList Configuracion::argumentos_busqueda() const
+{
+    return argumentos_buscar(carpetas_absolutas());
 }
 
 bool Configuracion::guarda(QString& error) const
@@ -138,6 +159,8 @@ bool Configuracion::guarda(QString& error) const
     pon(QStringLiteral("analizador"), QStringLiteral("disparos"), disparos);
     pon(QStringLiteral("analizador"), QStringLiteral("completa"), captura_completa);
     pon(QStringLiteral("analizador"), QStringLiteral("mb"), analizador_mb);
+    if (carpetas_dadas)
+        pon(QStringLiteral("busqueda"), QStringLiteral("carpetas"), QJsonArray::fromStringList(carpetas_busqueda));
     QDir().mkpath(QFileInfo(ruta).absolutePath());
     QSaveFile f(ruta);
     if (!f.open(QIODevice::WriteOnly)) {

@@ -133,6 +133,38 @@ de `verif/fw/cnc/main.c` de `mcu-sim`.
 Para un montaje propio se copia uno parecido y se cambia: el formato está en
 `doc/parts.md` de `mcu-sim` ([anexo B](#anexo-b-el-resto-de-la-documentación)).
 
+**Un catálogo propio: las carpetas de búsqueda.** *Simulación ▸ Carpetas de
+búsqueda…* guarda una **lista ordenada de carpetas** en las que se buscan las
+placas y los sistemas que se nombran **sin ruta**: la placa que se lanza
+(`nucleo_f446re_tft`, con o sin `.xml`) y el `fichero=` de cada `<placa>` de un
+sistema. Así, un sistema de una carpeta propia puede usar las placas de
+`mcu-sim` —o las de otro catálogo— por su nombre:
+
+```xml
+<sistema nombre="mi-montaje">
+  <placa id="N" fichero="nucleo_f446re.xml"/>     <!-- sin ruta: se busca -->
+  <placa id="T" fichero="tft_128x160.xml"/>
+</sistema>
+```
+
+Se busca **primero junto al sistema** (para la placa que se lanza, en el
+directorio de trabajo), como siempre, y luego **en cada carpeta, en el orden
+de la lista**: si dos carpetas tienen un fichero con el mismo nombre, vale el
+de la primera. En el diálogo se **añaden**, se **modifican**, se **suben**, se
+**bajan** (o se arrastran) y se **quitan**; debajo sale el **catálogo** que
+resulta —cada placa y cada sistema de esas carpetas, con su nombre— y en gris
+los que otro del mismo nombre, en una carpeta anterior, tapa. Junto al campo de
+la placa, en el diálogo de lanzamiento, **«Catálogo…»** abre lo mismo para
+elegir una: se escribe solo su nombre si así se encuentra, y si no, su ruta.
+
+La lista va en la configuración (`busqueda.carpetas`); sin ella, la carpeta
+`placas/` de `mcu-sim`, si está junto a su ejecutable. La ventana se la pasa a
+`mcu-sim` como `--buscar CARPETA`, una por carpeta y en su orden (`mcu-sim`
+también las lee de la variable de entorno `MCU_SIM_BUSCAR`); mcu-sim-build
+tiene la suya (§8.3). Lo que no se busca: el firmware, el contenido de las
+memorias y los dibujos siguen siendo rutas (relativas al directorio de
+trabajo, o a la placa).
+
 ### 3.2 El firmware
 
 Es **la imagen binaria** que el compilador genera para el chip: un `.bin`
@@ -710,9 +742,18 @@ nodo (`banco`).
 
 **Un sistema que ya existe se edita sin estropearlo**: solo cambia lo que se
 ha cambiado, y todo lo demás —los comentarios, las `<memoria>`, los
-`<jumper>`, las placas escritas dentro— queda igual. Las placas se nombran
-con rutas relativas a la carpeta del sistema; una que está en otra unidad de
-Windows se ofrece copiar junto a él. Lo que se dibuje en tramos y la posición
+`<jumper>`, las placas escritas dentro— queda igual. Una placa nueva se
+nombra **solo por su nombre** si así se encuentra —junto al sistema o en las
+**carpetas de búsqueda**, sin otra del mismo nombre antes (§3.1)— y si no,
+con su ruta relativa a la carpeta del sistema; una que está en otra unidad de
+Windows y no se encuentra por su nombre se ofrece copiar junto a él.
+*Archivo ▸ Carpetas de búsqueda…* edita la lista de mcu-sim-build —la misma
+idea y el mismo diálogo que en la ventana, en su configuración
+(`carpetas_busqueda` de `mcu-sim-build.json`; sin ella, `placas/` de
+`mcu-sim`)—, que vale para leer los sistemas y para validarlos con `mcu-sim`;
+y *Archivo ▸ Abrir del catálogo…* abre una placa o un sistema de esas
+carpetas. Conviene que las dos listas sean la misma: un sistema guardado con
+las placas por su nombre se abre en la ventana si ella las encuentra. Lo que se dibuje en tramos y la posición
 de cada placa son los mismos que usa esta ventana en su ilustración.
 
 ---
@@ -778,7 +819,8 @@ se use. Las de hoy:
 | `--valida` | Solo comprueba el circuito, sin simular |
 | `--ondas` | Con la onda cuadrada de los relojes internos |
 
-Con la ventana no se ofrecen `--gui` —la pone ella— ni `--tiempo-real` —el
+Con la ventana no se ofrecen `--gui` —la pone ella—, `--buscar` —la pone ella
+también, una por cada carpeta de búsqueda (§3.1)— ni `--tiempo-real` —el
 ritmo lo dice ella—. Lo que no esté, en **A mano**. La referencia completa:
 `mcu-sim --help`, y `mcu-sim --help COMPONENTE` para una pieza.
 

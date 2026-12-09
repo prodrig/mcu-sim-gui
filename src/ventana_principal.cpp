@@ -1,5 +1,7 @@
 #include "ventana_principal.h"
 
+#include "carpetas_ui.h"
+
 #include <QJsonArray>
 
 #include <QAction>
@@ -229,6 +231,11 @@ void VentanaPrincipal::construye()
         });
     });
     m->addSeparator();
+    // Las carpetas en las que mcu-sim busca las placas y los sistemas que se
+    // nombran sin ruta (carpetas_busqueda.h)
+    m->addAction(tr("&Carpetas de busqueda..."), this, &VentanaPrincipal::edita_carpetas)
+        ->setObjectName(QStringLiteral("carpetas_busqueda"));
+    m->addSeparator();
     m->addAction(tr("&Salir"), this, &QWidget::close)->setShortcut(QKeySequence::Quit);
 
     // --- Vista: la ventana por encima de las demas ------------------------
@@ -442,7 +449,7 @@ bool VentanaPrincipal::lanza()
     const QString placa = cfg_.argumentos.value(QStringLiteral("placa")).trimmed();
     if (!args_.vacio() && !placa.isEmpty()) {
         QString e;
-        QStringList extra;
+        QStringList extra = cfg_.argumentos_busqueda();
         const QString mcu = cfg_.argumentos.value(QStringLiteral("--mcu"));
         if (!mcu.isEmpty()) extra << QStringLiteral("--mcu=") + mcu;
         const QByteArray s = Lanzador::mcus_de(exe, dir, placa, extra, e);
@@ -457,6 +464,8 @@ bool VentanaPrincipal::lanza()
         statusBar()->showMessage(tr("no se puede lanzar: %1").arg(error));
         return false;
     }
+    // Las carpetas de búsqueda, delante: la placa puede ir por su nombre
+    a = cfg_.argumentos_busqueda() + a;
     a << QStringLiteral("--gui") << destino_gui();
     conecto_hijo_ = false;
     if (!lanz_.lanza(exe, dir, a)) return false;
@@ -465,6 +474,25 @@ bool VentanaPrincipal::lanza()
     statusBar()->showMessage(tr("mcu-sim lanzado; esperando a que se conecte"));
     pon_controles();
     return true;
+}
+
+bool VentanaPrincipal::edita_carpetas()
+{
+    DialogoCarpetas d(cfg_.carpetas_absolutas(), false, this);
+    d.setObjectName(QStringLiteral("dialogo_carpetas"));
+    if (d.exec() != QDialog::Accepted) return false;
+    pon_carpetas(d.lista());
+    return true;
+}
+
+void VentanaPrincipal::pon_carpetas(const QStringList& l)
+{
+    cfg_.carpetas_busqueda = l;
+    cfg_.carpetas_dadas = true;
+    QString e;
+    if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+    statusBar()->showMessage(l.isEmpty() ? tr("sin carpetas de busqueda")
+                                         : tr("carpetas de busqueda: %1").arg(l.join(QStringLiteral(", "))));
 }
 
 void VentanaPrincipal::abre_dialogo()

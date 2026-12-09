@@ -88,5 +88,17 @@
     "sondas": {},
     "completa": false,
     "mb": 64
+  },
+
+  "busqueda": {
+    "_comentario": [
+      "Las carpetas en las que se buscan las placas y los sistemas que se nombran",
+      "sin ruta (la placa que se lanza, y el fichero= de cada <placa> de un",
+      "sistema): primero junto al sistema, y luego en cada una, EN ESTE ORDEN; con",
+      "dos del mismo nombre, vale el de la primera. Van a mcu-sim como --buscar.",
+      "Relativas a ESTE fichero. Sin esta clave, placas/ de mcu-sim si se encuentra",
+      "junto a su ejecutable. Se editan en Simulacion > Carpetas de busqueda."
+    ],
+    "carpetas": ["../mcu-sim/src/placas"]
   }
 }

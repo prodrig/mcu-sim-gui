@@ -132,6 +132,10 @@ class Escena3d;
 class VentanaPrincipal : public QMainWindow {
     Q_OBJECT
 public:
+    // Las carpetas de búsqueda de placas y sistemas: el diálogo, y ponerlas
+    // (se guardan en la configuración y van a mcu-sim como --buscar)
+    bool edita_carpetas();
+    void pon_carpetas(const QStringList& l);
     explicit VentanaPrincipal(quint16 puerto = proto::PUERTO_OMISION,
                               QWidget* padre = nullptr);
     explicit VentanaPrincipal(const Configuracion& c, QWidget* padre = nullptr);

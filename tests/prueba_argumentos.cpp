@@ -176,6 +176,9 @@ int main(int argc, char** argv)
         comprueba(c.ejecutable_absoluto() ==
                       QDir::cleanPath(QStringLiteral(FUENTES "/../mcu-sim/src/build/mcu-sim")),
                   "las rutas relativas, respecto al fichero");
+        comprueba(c.carpetas_dadas &&
+                      c.carpetas_absolutas() == QStringList{QDir::cleanPath(QStringLiteral(FUENTES "/../mcu-sim/src/placas"))},
+                  "y sus carpetas de busqueda: placas/ de mcu-sim, tambien respecto al fichero");
         // Guardar sobre una copia, y volver a leer
         const QString ruta = tmp.filePath("config.json");
         QFile::copy(QStringLiteral(FUENTES "/config.ejemplo.json"), ruta);

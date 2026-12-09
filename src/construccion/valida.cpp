@@ -4,6 +4,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 
+#include "carpetas_busqueda.h"
 #include "exporta_placa.h"
 
 namespace mcusim::build {
@@ -17,7 +18,9 @@ Validacion valida_fichero(const QString& mcu_sim, const QString& ruta_xml, int m
     }
     QProcess p;
     p.setProcessChannelMode(QProcess::MergedChannels);
-    p.start(mcu_sim, {ruta_xml, netlist ? QStringLiteral("--netlist") : QStringLiteral("--valida")});
+    // Con las carpetas de búsqueda: un sistema puede nombrar sus placas sin ruta
+    p.start(mcu_sim, argumentos_buscar(carpetas_globales()) +
+                         QStringList{ruta_xml, netlist ? QStringLiteral("--netlist") : QStringLiteral("--valida")});
     if (!p.waitForStarted(10000)) {
         v.lineas << QStringLiteral("No se puede ejecutar %1").arg(mcu_sim);
         return v;

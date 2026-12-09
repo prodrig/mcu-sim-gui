@@ -35,7 +35,8 @@ namespace mcusim::build {
 
 struct PlacaSis {
     QString id;
-    QString fichero;             // como va en el XML, relativo a la carpeta del sistema
+    QString fichero;             // como va en el XML: relativo a la carpeta del sistema, o solo
+                                 // el nombre, que se busca en las carpetas de búsqueda
     QString ruta;                // absoluta: de dónde se lee, y para rehacer `fichero`
     QString ilustracion;         // el atributo del montaje, si lo lleva
     bool    dentro = false;      // escrita dentro del sistema: no se toca

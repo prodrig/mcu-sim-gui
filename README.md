@@ -61,6 +61,16 @@ La **contraparte de visualización gráfica de
 > ventana los usa si no tiene nada guardado para ella, guarda lo que se
 > cambia y «Los de la placa» vuelve a ellos. `mcu-sim-build` lo conserva tal
 > cual.
+>
+> **Un catálogo propio de placas y sistemas**: la ventana y `mcu-sim-build`
+> guardan una lista ordenada de **carpetas de búsqueda** (*Simulación ▸
+> Carpetas de búsqueda…*; en `mcu-sim-build`, *Archivo ▸ Carpetas de
+> búsqueda…* y *Abrir del catálogo…*). Un sistema puede nombrar sus placas
+> —las de `mcu-sim` o las de otro catálogo— **por su nombre, sin ruta**
+> (`<placa id="N" fichero="nucleo_f446re.xml"/>`): se buscan junto a él y
+> luego en cada carpeta, en su orden, y con dos del mismo nombre vale el de
+> la primera. Van a `mcu-sim` como `--buscar`; el diálogo enseña el catálogo
+> que resulta, con los tapados en gris (`doc/guia de usuario.md` §3.1 y §8.3).
 
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.
