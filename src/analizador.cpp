@@ -149,8 +149,11 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
                                       "modo=0   ·   i2c scl=PB6 sda=PB7"));
     dec_texto_->setToolTip(tr("Un decodificador: uart (rx, baud, 8N1, inv, msb), spi (sclk, mosi, miso, "
                               "cs, modo=0..3, bits, lsb, csalto) o i2c (scl, sda); y ver=hex, ascii, "
-                              "dec o bin. Usa sondas digitales; las que falten se añaden. Se quita con "
-                              "«Quitar», eligiendo su fila en el visor"));
+                              "dec o bin. Usa sondas digitales; las que falten se añaden. Cada uno se "
+                              "queda con un id (uart1, spi1...) que otro puede leer encima: modbus "
+                              "de=uart1 [gap=2.5]; registros de=spi1 [dc=SONDA] [rw=bit7|no] [inc=bit6] "
+                              "[valor=16] [le], tambien de=i2c1; st7735 de=registros1. Se quita con "
+                              "«Quitar», eligiendo su fila en el visor, y con él los que leen de él"));
     auto* dec_anade = new QPushButton(tr("Decodificar"), this);
     dec_anade->setObjectName(QStringLiteral("decodificar"));
     auto* dec_exporta = new QPushButton(tr("Exportar tramas..."), this);
@@ -574,11 +577,40 @@ bool Analizador::anade_decodificador(const QString& texto, QString* error)
 {
     Decodificador d;
     if (!Decodificador::lee(texto, d, error)) return false;
+    // El mismo, con otro id o sin él, no
+    auto sin_id = [](Decodificador x) {
+        x.id.clear();
+        return x.texto();
+    };
     for (const Decodificacion& x : dec_)
-        if (x.decodificador().texto() == d.texto()) {
-            if (error) *error = tr("ya esta: %1").arg(d.texto());
+        if (sin_id(x.decodificador()) == sin_id(d)) {
+            if (error) *error = tr("ya esta: %1").arg(x.decodificador().texto());
             return false;
         }
+    // El de abajo, antes: se decodifican en orden
+    if (d.superior()) {
+        bool hay = false;
+        for (const Decodificacion& x : dec_) hay = hay || x.decodificador().id == d.de;
+        if (!hay) {
+            if (error) *error = tr("no hay ningun decodificador con id=%1: añádelo antes").arg(d.de);
+            return false;
+        }
+    }
+    // Sin id, uno: el tipo y un número que no esté, para poder leerlo encima
+    if (d.id.isEmpty()) {
+        for (int n = 1; d.id.isEmpty(); ++n) {
+            const QString t = d.nombre_tipo();
+            const QString c = t + (t.back().isDigit() ? QStringLiteral("_") : QString()) + QString::number(n);
+            bool usado = false;
+            for (const Decodificacion& x : dec_) usado = usado || x.decodificador().id == c;
+            if (!usado) d.id = c;
+        }
+    } else
+        for (const Decodificacion& x : dec_)
+            if (x.decodificador().id == d.id) {
+                if (error) *error = tr("ya hay uno con id=%1").arg(d.id);
+                return false;
+            }
     // Las sondas que usa y no se capturan, a la lista: se pediran con la
     // proxima captura
     bool nuevas = false;
@@ -592,7 +624,7 @@ bool Analizador::anade_decodificador(const QString& texto, QString* error)
         emit cambian_sondas(sondas_, completa());
     }
     dec_.append(Decodificacion(d));
-    dec_.last().actualiza(h_);
+    dec_.last().actualiza(h_, &dec_);
     visor_->update();
     emit cambian_decodificadores(decodificadores());
     pon_medidas();
@@ -602,7 +634,16 @@ bool Analizador::anade_decodificador(const QString& texto, QString* error)
 void Analizador::quita_decodificador(int i)
 {
     if (i < 0 || i >= dec_.size()) return;
+    // Y los que leen de él, y los que leen de esos
+    QStringList ids{dec_[i].decodificador().id};
     dec_.remove(i);
+    for (int j = 0; j < dec_.size();) {
+        const Decodificador& d = dec_[j].decodificador();
+        if (d.superior() && !d.de.isEmpty() && ids.contains(d.de)) {
+            if (!d.id.isEmpty()) ids << d.id;
+            dec_.remove(j);
+        } else ++j;
+    }
     visor_->elige(std::min(visor_->elegida(), std::max(visor_->n_filas() - 1, 0)));
     visor_->update();
     emit cambian_decodificadores(decodificadores());
@@ -628,7 +669,8 @@ void Analizador::pon_decodificadores(const QStringList& l)
 
 void Analizador::decodifica()
 {
-    for (Decodificacion& d : dec_) d.actualiza(h_);
+    // En orden: los de segundo nivel leen lo de los de antes, ya al día
+    for (Decodificacion& d : dec_) d.actualiza(h_, &dec_);
 }
 
 bool Analizador::exporta_tramas(const QString& ruta, QString* error) const
@@ -684,7 +726,25 @@ void Analizador::pon_medidas()
         const Decodificacion& dc = dec_[di];
         const Decodificador& d = dc.decodificador();
         if (!dc.error().isEmpty()) l << tr("%1: %2").arg(d.filas().value(df), dc.error());
-        else {
+        else if (d.superior()) {
+            // Los mensajes: sus títulos; con uno solo, entero
+            QStringList v;
+            const Paquete* uno = nullptr;
+            int n = 0, errores = 0;
+            for (const Paquete& m : dc.mensajes()) {
+                if (m.t1 < t0 || m.t0 > t1) continue;
+                ++n;
+                uno = &m;
+                if (m.error) ++errores;
+                if (v.size() < 16) v << m.titulo;
+            }
+            QString t = tr("%1, %2: %3 mensajes").arg(d.filas().value(df), donde).arg(n);
+            if (errores) t += tr(" (%1 con error)").arg(errores);
+            if (n == 1) t += QStringLiteral(": ") + uno->detalle;
+            else if (!v.isEmpty())
+                t += QStringLiteral(": ") + v.join(QStringLiteral(" | ")) + (n > v.size() ? QStringLiteral(" …") : QString());
+            l << t;
+        } else {
             QStringList v;
             int n = 0, errores = 0;
             for (const Trama& t : dc.filas().value(df)) {

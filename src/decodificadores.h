@@ -38,6 +38,31 @@
 // empieza desde ahí y se decodifica de nuevo hasta el final de lo llegado:
 // cada llegada cuesta lo que trae.
 //
+// SEGUNDO NIVEL (y tercero): un decodificador puede leer las tramas de OTRO
+// en vez de las sondas -`de=ID`, con el `id=` del de abajo- y sacar
+// MENSAJES: cada uno con su principio y su fin, un título, sus CAMPOS -cada
+// uno en su trozo de tiempo- y, si los hay, el registro y los valores, para
+// que otro lo lea encima (decodificadores_superiores.cpp):
+//
+//   modbus de=uart1 [gap=2.5]
+//       Modbus RTU sobre los bytes de un UART: cada trama, separada por un
+//       silencio (2,5 caracteres por omisión; la norma dice 3,5 entre tramas
+//       y 1,5 como mucho dentro), con su dirección, su función (01 a 06, 15 y
+//       16, y las excepciones), sus parámetros -petición o respuesta, por la
+//       longitud- y el CRC-16, comprobado;
+//   registros de=spi1 dc=PC7 | registros de=spi1 cs=... [rw=bit7|no] [inc=bit6]
+//   registros de=i2c1 [valor=16] [le]
+//       Accesos a registros: en un SPI con D/C, cada orden (D/C a 0) y sus
+//       datos (a 1); sin D/C, cada selección de CS, con el registro en el
+//       primer byte -el bit 7, leer, como en tantos sensores- y los valores
+//       por MOSI o por MISO; en un I²C, la dirección, el registro y los
+//       datos, escritos o leídos tras el START repetido;
+//   st7735 de=reg1
+//       El controlador de TFT ST7735S sobre esos registros: cada orden con
+//       su nombre (SWRESET, SLPOUT, MADCTL, COLMOD, CASET, RASET, RAMWR...) y
+//       sus parámetros; y lo que se dibuja, con la ventana, el formato del
+//       color y cuántos píxeles van, siguiendo el estado del chip.
+//
 // Sin Qt Widgets: va en la biblioteca `sesion`, con HistoriaOndas.
 // =============================================================================
 #ifndef MCU_SIM_GUI_DECODIFICADORES_H
@@ -68,8 +93,31 @@ struct Trama {
     bool    error() const { return error_paridad || error_trama || (hay_ack && !ack); }
 };
 
+// Un trozo de un mensaje de segundo nivel: «Función 03», «CRC 0x1A2B»
+struct Campo {
+    double  t0 = 0, t1 = 0;
+    QString nombre, valor;
+    bool    error = false;
+};
+
+// Lo que saca un decodificador de segundo nivel
+struct Paquete {
+    double  t0 = 0, t1 = 0;
+    QString titulo;                // corto: «@1 03 Leer 0x006B ×3»
+    QString detalle;               // entero
+    QVector<Campo> campos;
+    bool    error = false;
+    bool    abierto = false;       // aún puede cambiar: lo que falta no ha llegado
+    quint8  clase = 0;             // para el color: 0, normal; 1, petición; 2, respuesta
+    // Para el de encima (los registros): -1 si no hay
+    int     dispositivo = -1, reg = -1;
+    bool    lee = false;
+    QVector<quint32> valores;
+    QVector<qint32>  estado;       // el de un decodificador con estado (st7735), tras este
+};
+
 struct Decodificador {
-    enum Tipo { UART, SPI, I2C };
+    enum Tipo { UART, SPI, I2C, MODBUS, REGISTROS, ST7735 };
     enum Ver { HEX, ASCII, DEC, BIN };
     Tipo    tipo = UART;
     Ver     ver = HEX;
@@ -87,7 +135,19 @@ struct Decodificador {
     bool    cs_alto = false;
     // I²C
     QString scl, sda;
+    // Segundo nivel
+    QString id;                 // con el que otro lo nombra: «uart1»
+    QString de;                 // el de abajo, por su id
+    double  gap = 2.5;          // modbus: el silencio entre tramas, en caracteres
+    QString dc;                 // registros sobre SPI: la línea D/C
+    QString rw = QStringLiteral("bit7");   // registros sobre SPI sin D/C: bit7 o no
+    bool    inc_bit6 = false;   // y el bit 6, autoincremento, fuera del registro
+    int     valor = 8;          // registros: los valores de 8 o de 16 bits
+    bool    le = false;         // y los de 16, little-endian
 
+    bool superior() const { return tipo == MODBUS || tipo == REGISTROS || tipo == ST7735; }
+    // «uart», «modbus»...: lo de antes de un id por omisión
+    QString nombre_tipo() const;
     // «uart rx=PA2 baud=115200 8N1»: false, con `error`, si no se entiende
     static bool lee(const QString& texto, Decodificador& d, QString* error = nullptr);
     QString     texto() const;            // lo que lee `lee`
@@ -107,16 +167,29 @@ struct Decodificador {
 bool decodifica(const HistoriaOndas& h, const Decodificador& d, double desde, double hasta,
                 QVector<QVector<Trama>>& filas, double& reanuda, QString* error = nullptr);
 
+// Segundo nivel: de los mensajes o las tramas de `fuente` (`df`, su
+// decodificador), desde el instante `desde`; con `reanuda`, el principio del
+// primer mensaje que aún puede cambiar. `previo`, el último mensaje que se
+// queda (para el estado del st7735)
+bool decodifica_superior(const HistoriaOndas& h, const Decodificador& d, const Decodificador& df,
+                         const QVector<QVector<Trama>>& tramas, const QVector<Paquete>& mensajes,
+                         const Paquete* previo, double desde, QVector<Paquete>& out, double& reanuda,
+                         QString* error = nullptr);
+// El CRC-16 de Modbus (polinomio 0xA001, desde 0xFFFF)
+quint16 crc_modbus(const quint8* b, int n);
+
 // Lo de un decodificador, incremental
 class Decodificacion {
 public:
     explicit Decodificacion(const Decodificador& d = {}) : d_(d) {}
     const Decodificador& decodificador() const { return d_; }
     // Lo nuevo de `h`: tira lo que empieza desde `reanuda` y vuelve a
-    // decodificar hasta el final. false, con `error()`, si no se puede
-    bool actualiza(const HistoriaOndas& h);
+    // decodificar hasta el final. Los de segundo nivel buscan el suyo de
+    // abajo en `todas`, por su id. false, con `error()`, si no se puede
+    bool actualiza(const HistoriaOndas& h, const QVector<Decodificacion>* todas = nullptr);
     void olvida();                 // una captura nueva
     const QVector<QVector<Trama>>& filas() const { return filas_; }
+    const QVector<Paquete>& mensajes() const { return mensajes_; }
     const QString& error() const { return error_; }
     int  n_tramas() const;
     // En CSV: fila;t0_ps;t1_ps;tipo;valor;texto;error
@@ -125,6 +198,7 @@ public:
 private:
     Decodificador d_;
     QVector<QVector<Trama>> filas_;
+    QVector<Paquete> mensajes_;
     double  reanuda_ = -1;
     quint32 captura_ = 0;
     QString error_;

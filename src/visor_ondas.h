@@ -53,6 +53,8 @@ public:
     bool fila_decodificada(int k, int& i, int& f) const;
     // Las tramas de la fila k que caen en [t0, t1]; nullptr si no es de un decodificador
     const QVector<Trama>* tramas(int k) const;
+    // Los mensajes de la fila k, si es de un decodificador de segundo nivel
+    const QVector<Paquete>* paquetes(int k) const;
     // Lo que se ve, en ps
     double t0() const { return t0_; }
     double t1() const { return t0_ + ancho_; }
@@ -113,6 +115,7 @@ private:
     void pinta_digital(QPainter& p, int k, const QRect& r);
     void pinta_analogica(QPainter& p, int k, const QRect& r);
     void pinta_decodificada(QPainter& p, int k, const QRect& r);
+    void pinta_paquetes(QPainter& p, int k, const QRect& r);
     double pega(int k, double t) const;
 
     const HistoriaOndas* h_ = nullptr;

@@ -69,6 +69,13 @@ const QVector<Trama>* VisorOndas::tramas(int k) const
     return f < filas.size() ? &filas[f] : &nada;
 }
 
+const QVector<Paquete>* VisorOndas::paquetes(int k) const
+{
+    int i, f;
+    if (!fila_decodificada(k, i, f) || !(*dec_)[i].decodificador().superior()) return nullptr;
+    return &(*dec_)[i].mensajes();
+}
+
 QRect VisorOndas::fila(int k) const
 {
     int y = ALTO_EJE;
@@ -142,6 +149,21 @@ void VisorOndas::wheelEvent(QWheelEvent* e)
 double VisorOndas::pega(int k, double t) const
 {
     if (!h_ || k < 0) return t;
+    if (const QVector<Paquete>* pq = paquetes(k)) {
+        // En una de segundo nivel, al principio o al final de un mensaje o de un campo
+        const double px = 6.0 / ancho_ondas() * ancho_;
+        double mejor = t, dist = px;
+        auto it = std::lower_bound(pq->begin(), pq->end(), t - px,
+                                   [](const Paquete& a, double x) { return a.t1 < x; });
+        for (; it != pq->end() && it->t0 <= t + px; ++it) {
+            for (double b : {it->t0, it->t1})
+                if (std::fabs(b - t) <= dist) { mejor = b; dist = std::fabs(b - t); }
+            for (const Campo& c : it->campos)
+                for (double b : {c.t0, c.t1})
+                    if (std::fabs(b - t) <= dist) { mejor = b; dist = std::fabs(b - t); }
+        }
+        return mejor;
+    }
     if (const QVector<Trama>* tr = tramas(k)) {
         // En una fila de un decodificador, al principio o al final de una trama
         const double px = 6.0 / ancho_ondas() * ancho_;
@@ -354,6 +376,67 @@ void VisorOndas::pinta_decodificada(QPainter& p, int k, const QRect& r)
     p.setRenderHint(QPainter::Antialiasing, false);
 }
 
+// Una fila de segundo nivel: cada mensaje, una caja con su título; si es
+// ancha, sus campos dentro, cada uno en su trozo. Discontinua si aún puede
+// cambiar; roja con error
+void VisorOndas::pinta_paquetes(QPainter& p, int k, const QRect& r)
+{
+    const QVector<Paquete>* pq = paquetes(k);
+    if (!pq) return;
+    const double ta = t0_, tb = t1();
+    auto it = std::lower_bound(pq->begin(), pq->end(), ta, [](const Paquete& a, double x) { return a.t1 < x; });
+    const double ya = r.top() + 3, yb = r.bottom() - 3;
+    const QColor normal(215, 235, 210), peticion(205, 225, 250), respuesta(250, 235, 200), roja(245, 180, 180),
+        borde(60, 110, 70);
+    double x_lleno = -1;
+    for (; it != pq->end() && it->t0 <= tb; ++it) {
+        const Paquete& m = *it;
+        const double x0 = x_de(m.t0), x1 = std::max(x_de(m.t1), x0 + 1.5);
+        if (x1 - x0 < 4) {
+            if (x0 < x_lleno) continue;
+            double xf = x1;
+            auto jt = it;
+            while (jt + 1 != pq->end() && x_de((jt + 1)->t0) < xf + 2 && x_de((jt + 1)->t1) - x_de((jt + 1)->t0) < 4) {
+                ++jt;
+                xf = x_de(jt->t1);
+            }
+            p.fillRect(QRectF(x0, ya, std::max(xf - x0, 1.5), yb - ya), borde.lighter(150));
+            x_lleno = xf + 1;
+            continue;
+        }
+        const QRectF caja(x0, ya, x1 - x0, yb - ya);
+        p.setBrush(m.error ? roja : m.clase == 1 ? peticion : m.clase == 2 ? respuesta : normal);
+        p.setPen(QPen(m.error ? QColor(190, 40, 40) : borde, 1, m.abierto ? Qt::DashLine : Qt::SolidLine));
+        p.drawRect(caja);
+        p.setBrush(Qt::NoBrush);
+        const QFontMetrics fm = p.fontMetrics();
+        // Con sitio, los campos: «nombre valor» en cada uno
+        bool campos = !m.campos.isEmpty();
+        for (const Campo& c : m.campos) {
+            const double w = x_de(c.t1) - x_de(c.t0);
+            if (w < fm.horizontalAdvance(c.valor) + 6) campos = false;
+        }
+        if (campos) {
+            for (int j = 0; j < m.campos.size(); ++j) {
+                const Campo& c = m.campos[j];
+                const double c0 = x_de(c.t0), c1 = x_de(c.t1);
+                if (j) {
+                    p.setPen(QPen(borde.lighter(130), 1, Qt::DotLine));
+                    p.drawLine(QPointF(c0, ya), QPointF(c0, yb));
+                }
+                const QString txt = fm.horizontalAdvance(c.nombre + QLatin1Char(' ') + c.valor) + 6 <= c1 - c0
+                                        ? c.nombre + QLatin1Char(' ') + c.valor : c.valor;
+                p.setPen(c.error ? QColor(190, 40, 40) : palette().color(QPalette::Text));
+                p.drawText(QRectF(c0, ya, c1 - c0, yb - ya), Qt::AlignCenter, txt);
+            }
+        } else {
+            p.setPen(palette().color(QPalette::Text));
+            p.drawText(caja.adjusted(3, 0, -3, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                       fm.elidedText(m.titulo, Qt::ElideRight, int(x1 - x0 - 6)));
+        }
+    }
+}
+
 void VisorOndas::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
@@ -403,7 +486,8 @@ void VisorOndas::paintEvent(QPaintEvent*)
             p.setPen(QColor(200, 40, 40));
             p.drawText(QRect(ANCHO_NOMBRES + 6, r.top(), ancho_ondas() - 12, r.height()),
                        Qt::AlignVCenter | Qt::AlignLeft, dc.error());
-        } else pinta_decodificada(p, k, r);
+        } else if (dc.decodificador().superior()) pinta_paquetes(p, k, r);
+        else pinta_decodificada(p, k, r);
         p.restore();
         p.setPen(palette().color(QPalette::Midlight));
         p.drawLine(0, r.bottom(), width(), r.bottom());

@@ -516,9 +516,9 @@ int main(int argc, char** argv)
         auto* boton = an.findChild<QPushButton*>("decodificar");
         if (linea) linea->setText("i2c scl=PB6 sda=PB7");
         if (boton) boton->click();
-        comprueba(linea && linea->text().isEmpty() && an.decodificadores() == QStringList{"i2c scl=PB6 sda=PB7"} &&
+        comprueba(linea && linea->text().isEmpty() && an.decodificadores() == QStringList{"i2c id=i2c1 scl=PB6 sda=PB7"} &&
                       guardadas == an.decodificadores() && sondas == QStringList({"tx", "PB6", "PB7"}),
-                  "«Decodificar»: el i2c, y sus dos sondas añadidas a la lista");
+                  "«Decodificar»: el i2c, con su id, i2c1, y sus dos sondas añadidas a la lista");
         QString e;
         comprueba(!an.anade_decodificador("i2c scl=PB6 sda=PB7", &e) && e.contains("ya esta") &&
                       !an.anade_decodificador("uart", &e),

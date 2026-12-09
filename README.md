@@ -53,7 +53,10 @@ La **contraparte de visualización gráfica de
 > cualquier ritmo (`T_AVANZA`). Y desde la **fase F**, los **decodificadores** UART,
 > SPI e I²C sobre las sondas digitales —`uart rx=PA2 baud=115200 8N1`,
 > `spi sclk=PA5 mosi=PA7 miso=PA6`, `i2c scl=PB6 sda=PB7`—, cada uno en su
-> fila, con exportación a CSV. Y desde la **fase G**, una placa trae puestos en
+> fila, con exportación a CSV; y encima de ellos, un **segundo nivel** que lee
+> los bytes de otro —`modbus de=uart1` con su CRC, `registros de=spi1 dc=PC7`
+> o sobre un I²C, y `st7735 de=registros1`, las órdenes del controlador de la
+> TFT y lo que dibuja—, con cada mensaje y sus campos en su fila. Y desde la **fase G**, una placa trae puestos en
 > su XML, en un `<analizador>`, sus sondas, decodificadores y disparo; la
 > ventana los usa si no tiene nada guardado para ella, guarda lo que se
 > cambia y «Los de la placa» vuelve a ellos. `mcu-sim-build` lo conserva tal

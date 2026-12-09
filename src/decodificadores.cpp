@@ -25,7 +25,11 @@ bool Decodificador::lee(const QString& texto, Decodificador& d, QString* error)
     if (tipo == QLatin1String("uart")) n.tipo = UART;
     else if (tipo == QLatin1String("spi")) { n.tipo = SPI; n.msb = true; }
     else if (tipo == QLatin1String("i2c") || tipo == QStringLiteral("i²c")) n.tipo = I2C;
-    else return mal(QStringLiteral("«%1»: el tipo es uart, spi o i2c").arg(t[0]));
+    else if (tipo == QLatin1String("modbus")) n.tipo = MODBUS;
+    else if (tipo == QLatin1String("registros")) n.tipo = REGISTROS;
+    else if (tipo == QLatin1String("st7735") || tipo == QLatin1String("st7735s")) n.tipo = ST7735;
+    else return mal(QStringLiteral("«%1»: el tipo es uart, spi o i2c; o, encima de otro, modbus, "
+                                   "registros o st7735").arg(t[0]));
     static const QRegularExpression formato(QStringLiteral("^([5-9])([NEOneo])([12])$"));
     for (int i = 1; i < t.size(); ++i) {
         const QString& x = t[i];
@@ -38,7 +42,8 @@ bool Decodificador::lee(const QString& texto, Decodificador& d, QString* error)
                 n.bits = m.captured(1).toInt();
                 n.paridad = m.captured(2).toUpper().at(0).toLatin1();
                 n.parada = m.captured(3).toInt();
-            } else if (c == QLatin1String("inv") && n.tipo == UART) n.invertida = true;
+            } else if (c == QLatin1String("le") && n.tipo == REGISTROS) n.le = true;
+            else if (c == QLatin1String("inv") && n.tipo == UART) n.invertida = true;
             else if (c == QLatin1String("msb")) n.msb = true;
             else if (c == QLatin1String("lsb")) n.msb = false;
             else if (c == QLatin1String("csalto") && n.tipo == SPI) n.cs_alto = true;
@@ -47,6 +52,39 @@ bool Decodificador::lee(const QString& texto, Decodificador& d, QString* error)
             continue;
         }
         if (v.isEmpty()) return mal(QStringLiteral("«%1»: falta el valor").arg(x));
+        // Los de cualquiera: su id, y el de abajo
+        if (c == QLatin1String("id")) {
+            static const QRegularExpression ident(QStringLiteral("^[A-Za-z_][A-Za-z0-9_]*$"));
+            if (!ident.match(v).hasMatch())
+                return mal(QStringLiteral("«%1»: un id es una palabra (letras, cifras y _)").arg(x));
+            n.id = v;
+            continue;
+        }
+        if (n.superior()) {
+            if (c == QLatin1String("de")) n.de = v;
+            else if (n.tipo == MODBUS && c == QLatin1String("gap")) {
+                n.gap = v.toDouble(&ok);
+                if (!ok || n.gap <= 0) return mal(QStringLiteral("«%1»: el silencio, en caracteres (2.5)").arg(x));
+            } else if (n.tipo == REGISTROS && c == QLatin1String("dc")) n.dc = v;
+            else if (n.tipo == REGISTROS && c == QLatin1String("rw")) {
+                if (v != QLatin1String("bit7") && v != QLatin1String("no"))
+                    return mal(QStringLiteral("«%1»: rw es bit7 o no").arg(x));
+                n.rw = v;
+            } else if (n.tipo == REGISTROS && c == QLatin1String("inc")) {
+                if (v != QLatin1String("bit6")) return mal(QStringLiteral("«%1»: inc es bit6").arg(x));
+                n.inc_bit6 = true;
+            } else if (n.tipo == REGISTROS && c == QLatin1String("valor")) {
+                n.valor = v.toInt(&ok);
+                if (!ok || (n.valor != 8 && n.valor != 16))
+                    return mal(QStringLiteral("«%1»: los valores, de 8 o de 16 bits").arg(x));
+            } else if (c == QLatin1String("ver")) {
+                // como en los de abajo
+                const QString w = v.toLower();
+                n.ver = w == QLatin1String("dec") ? DEC : w == QLatin1String("bin") ? BIN
+                      : w == QLatin1String("ascii") ? ASCII : HEX;
+            } else return mal(QStringLiteral("«%1» no se entiende en un %2").arg(x, tipo));
+            continue;
+        }
         if (c == QLatin1String("ver")) {
             const QString w = v.toLower();
             if (w == QLatin1String("hex")) n.ver = HEX;
@@ -78,6 +116,9 @@ bool Decodificador::lee(const QString& texto, Decodificador& d, QString* error)
         else if (n.tipo == I2C && c == QLatin1String("sda")) n.sda = v;
         else return mal(QStringLiteral("«%1» no se entiende en un %2").arg(x, tipo));
     }
+    if (n.superior() && n.de.isEmpty())
+        return mal(QStringLiteral("%1: falta de=ID, el decodificador de abajo (como de=uart1)").arg(tipo));
+    if (n.superior() && n.de == n.id) return mal(QStringLiteral("%1: no puede leerse a si mismo").arg(tipo));
     if (n.tipo == UART && n.rx.isEmpty()) return mal(QStringLiteral("uart: falta la linea, rx=SONDA"));
     if (n.tipo == SPI && n.sclk.isEmpty()) return mal(QStringLiteral("spi: falta el reloj, sclk=SONDA"));
     if (n.tipo == SPI && n.mosi.isEmpty() && n.miso.isEmpty())
@@ -93,6 +134,22 @@ QString Decodificador::texto() const
     static const char* vers[] = {"hex", "ascii", "dec", "bin"};
     QStringList l;
     switch (tipo) {
+    case MODBUS:
+    case REGISTROS:
+    case ST7735:
+        l << nombre_tipo();
+        if (!id.isEmpty()) l << QStringLiteral("id=") + id;
+        l << QStringLiteral("de=") + de;
+        if (tipo == MODBUS && gap != 2.5) l << QStringLiteral("gap=") + QString::number(gap, 'g', 6);
+        if (tipo == REGISTROS) {
+            if (!dc.isEmpty()) l << QStringLiteral("dc=") + dc;
+            if (rw != QLatin1String("bit7")) l << QStringLiteral("rw=") + rw;
+            if (inc_bit6) l << QStringLiteral("inc=bit6");
+            if (valor != 8) l << QStringLiteral("valor=") + QString::number(valor);
+            if (le) l << QStringLiteral("le");
+        }
+        if (ver != HEX) l << QStringLiteral("ver=") + QLatin1String(vers[ver]);
+        return l.join(QLatin1Char(' '));
     case UART:
         l << QStringLiteral("uart") << QStringLiteral("rx=") + rx
           << QStringLiteral("baud=") + QString::number(baudios, 'g', 12)
@@ -115,20 +172,32 @@ QString Decodificador::texto() const
         break;
     }
     if (ver != HEX) l << QStringLiteral("ver=") + QLatin1String(vers[ver]);
+    if (!id.isEmpty()) l.insert(1, QStringLiteral("id=") + id);
     return l.join(QLatin1Char(' '));
+}
+
+QString Decodificador::nombre_tipo() const
+{
+    static const char* n[] = {"uart", "spi", "i2c", "modbus", "registros", "st7735"};
+    return QLatin1String(n[tipo]);
 }
 
 QStringList Decodificador::filas() const
 {
+    // Con su id, si lo tiene: es con lo que otro lo nombra
+    const QString q = id.isEmpty() ? nombre_tipo() : id;
     switch (tipo) {
-    case UART: return {QStringLiteral("uart ") + rx};
+    case UART: return {q + QLatin1Char(' ') + rx};
     case SPI: {
         QStringList l;
-        if (!mosi.isEmpty()) l << QStringLiteral("spi MOSI ") + mosi;
-        if (!miso.isEmpty()) l << QStringLiteral("spi MISO ") + miso;
+        if (!mosi.isEmpty()) l << q + QStringLiteral(" MOSI ") + mosi;
+        if (!miso.isEmpty()) l << q + QStringLiteral(" MISO ") + miso;
         return l;
     }
-    case I2C: return {QStringLiteral("i2c ") + scl + QLatin1Char('/') + sda};
+    case I2C: return {q + QLatin1Char(' ') + scl + QLatin1Char('/') + sda};
+    case MODBUS:
+    case REGISTROS:
+    case ST7735: return {q + QStringLiteral(" \u2190 ") + de};
     }
     return {};
 }
@@ -140,6 +209,8 @@ QStringList Decodificador::sondas() const
     case UART: l << rx; break;
     case SPI: l << sclk << mosi << miso << cs; break;
     case I2C: l << scl << sda; break;
+    case REGISTROS: l << dc; break;
+    default: break;
     }
     l.removeAll(QString());
     return l;
@@ -425,6 +496,11 @@ bool decodifica(const HistoriaOndas& h, const Decodificador& d, double desde, do
         if (ki >= 0) filas[f++] = fi;
         return true;
     }
+    case Decodificador::MODBUS:
+    case Decodificador::REGISTROS:
+    case Decodificador::ST7735:
+        if (error) *error = QStringLiteral("es de segundo nivel: lee otro decodificador");
+        return false;
     case Decodificador::I2C: {
         int kc, kd;
         if (!resuelve(h, d.scl, kc, error) || !resuelve(h, d.sda, kd, error)) return false;
@@ -439,17 +515,50 @@ bool decodifica(const HistoriaOndas& h, const Decodificador& d, double desde, do
 void Decodificacion::olvida()
 {
     filas_.clear();
+    mensajes_.clear();
     reanuda_ = -1;
     error_.clear();
 }
 
-bool Decodificacion::actualiza(const HistoriaOndas& h)
+bool Decodificacion::actualiza(const HistoriaOndas& h, const QVector<Decodificacion>* todas)
 {
     if (h.captura() != captura_) {
         olvida();
         captura_ = h.captura();
     }
     if (h.vacia()) return true;
+    if (d_.superior()) {
+        // Segundo nivel: el de abajo, por su id
+        const Decodificacion* f = nullptr;
+        for (int i = 0; todas && i < todas->size(); ++i)
+            if (&(*todas)[i] != this && (*todas)[i].decodificador().id == d_.de) f = &(*todas)[i];
+        error_.clear();
+        if (!f) {
+            error_ = QStringLiteral("no hay ningun decodificador con id=%1").arg(d_.de);
+            mensajes_.clear();
+            reanuda_ = -1;
+            return false;
+        }
+        if (!f->error().isEmpty()) {
+            error_ = QStringLiteral("%1: %2").arg(d_.de, f->error());
+            return false;
+        }
+        const double inicio = double(h.t_inicio());
+        const double desde = reanuda_ < 0 ? inicio : std::max(reanuda_, inicio);
+        mensajes_.erase(std::remove_if(mensajes_.begin(), mensajes_.end(),
+                                       [&](const Paquete& m) { return m.t0 >= desde || m.t1 < inicio; }),
+                        mensajes_.end());
+        QVector<Paquete> nuevos;
+        double reanuda = desde;
+        if (!decodifica_superior(h, d_, f->decodificador(), f->filas(), f->mensajes(),
+                                 mensajes_.isEmpty() ? nullptr : &mensajes_.last(), desde, nuevos, reanuda,
+                                 &error_))
+            return false;
+        mensajes_ += nuevos;
+        reanuda_ = std::max(reanuda, desde);
+        filas_.clear();
+        return true;
+    }
     const double inicio = double(h.t_inicio()), fin = double(h.t_hasta());
     double desde = reanuda_ < 0 ? inicio : std::max(reanuda_, inicio);
     // Lo olvidado por el presupuesto, fuera; y lo que empieza desde `desde`,
@@ -471,7 +580,7 @@ bool Decodificacion::actualiza(const HistoriaOndas& h)
 
 int Decodificacion::n_tramas() const
 {
-    int n = 0;
+    int n = mensajes_.size();
     for (const auto& f : filas_) n += f.size();
     return n;
 }
@@ -481,6 +590,18 @@ QString Decodificacion::csv() const
     static const char* tipos[] = {"dato", "direccion", "inicio", "inicio_rep", "parada"};
     QString s = QStringLiteral("fila;t0_ps;t1_ps;tipo;valor;texto;error\n");
     const QStringList nombres = d_.filas();
+    // Los de segundo nivel: cada mensaje, con su título y su detalle
+    for (const Paquete& m : mensajes_) {
+        QString det = m.detalle;
+        det.replace(QLatin1Char(';'), QLatin1Char(','));
+        s += QStringLiteral("%1;%2;%3;mensaje;%4;%5;%6\n")
+                 .arg(nombres.value(0))
+                 .arg(qint64(std::llround(m.t0)))
+                 .arg(qint64(std::llround(m.t1)))
+                 .arg(m.reg >= 0 ? QString::number(m.reg) : QString())
+                 .arg(det)
+                 .arg(m.error ? 1 : 0);
+    }
     for (int i = 0; i < filas_.size(); ++i)
         for (const Trama& t : filas_[i])
             s += QStringLiteral("%1;%2;%3;%4;%5;%6;%7\n")

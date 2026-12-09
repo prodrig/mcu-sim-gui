@@ -423,6 +423,35 @@ texto, error). Se recuerdan por placa, como las sondas
 firmware que se elija: `vcp_demo` (UART en PA2), `spi_demo` (SPI en PA5, PA7 y
 PA6) o `i2c_demo` (I²C en PB6 y PB7, con una EEPROM).
 
+**Encima de un decodificador, otro.** Cada decodificador se queda con un
+**id** —`uart1`, `spi1`, `i2c1`…, el que se escriba con `id=` o uno que pone la
+ventana— que sale en el nombre de su fila; y un decodificador **de segundo
+nivel** lee los bytes de otro, nombrado con `de=`, y saca **mensajes**: cada
+uno una caja con sus **campos** dentro, cada campo bajo los bytes que lo
+forman (si no caben, el título del mensaje):
+
+| Escribe | Qué lee |
+| :--- | :--- |
+| `modbus de=uart1` | Modbus RTU: cada trama, separada por un silencio de 2,5 caracteres (`gap=3.5` para otro), con el esclavo, la función con su nombre, sus parámetros —petición, en azul; respuesta, en ámbar—, las excepciones y el **CRC**, comprobado: «@1 03 Leer registros: 0x006B ×3» |
+| `registros de=spi1 dc=PC7` | Las órdenes de un controlador con línea D/C: cada byte con D/C a 0 es una orden y los que siguen, sus datos: «W 0x2A ← 00 00 00 7F» |
+| `registros de=spi1` | Un sensor SPI: cada selección de CS es un acceso; el primer byte, el registro, con el bit 7 para leer (`rw=no` si no; `inc=bit6` si el 6 es el autoincremento); los valores por MOSI al escribir y por MISO al leer: «R 0x0F → 33» |
+| `registros de=i2c1` | Un dispositivo I²C: la dirección, el registro y los datos, escritos o leídos tras el START repetido: «@0x3C R 0x75 → 9A» |
+| `st7735 de=registros1` | El controlador de pantallas TFT **ST7735S**: cada orden con su nombre y lo que dice —«SLPOUT», «COLMOD 16 bits por pixel», «MADCTL 0x60: MX MV RGB», «CASET x 0–127»—, y en cada RAMWR, cuántos píxeles, en qué ventana y de qué color, siguiendo el estado del chip; las lecturas como RDDID, con su ID |
+
+En los de registros, `valor=16` junta los valores de dos en dos (`le` si van
+al revés). Hay que añadir antes el de abajo; al quitarlo se van los que leen
+de él. Un mensaje que aún puede cambiar —una trama Modbus sin su silencio,
+un acceso sin soltar CS— se ve con **borde discontinuo**; uno con error, en
+**rojo**. Con la fila elegida, las medidas dicen los títulos de los mensajes
+que se ven, o el mensaje entero si se ve uno solo; los cursores se pegan a
+los bordes de los mensajes y de los campos; y «Exportar tramas…» pone una
+línea por mensaje.
+
+`placas/nucleo_f446re_tft.xml` de `mcu-sim` trae puestos los tres niveles
+sobre el SPI de su pantalla —`spi`, `registros` con la D/C y `st7735`—: al
+arrancar se ve cómo `tft_demo` lee el ID del chip, lo despierta, elige 16 bits
+por píxel y lo gira, y cada rectángulo que dibuja.
+
 ![La USART2 de vcp_demo, decodificada en ASCII: «vcp_demo listo»](img/analizador_uart.png)
 
 ![El SPI de spi_demo: «SPI-CMSI» por MOSI, y cada byte negado por MISO](img/analizador_spi.png)
