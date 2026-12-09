@@ -60,6 +60,16 @@ QVector<EntradaCatalogo> catalogo(const QStringList& lista);
 // principio del fichero. Vacía si no es XML o no se puede leer
 QString raiz_xml(const QString& ruta, QString* nombre = nullptr);
 
+// Una ruta relativa de `ruta` vista desde la carpeta `carpeta`, que el
+// sistema resuelve igual que se escribió: con las dos como de verdad están en
+// el disco (sin enlaces simbólicos: en macOS, /var es /private/var, y un
+// «../» tras /var/folders/... sube por /private). Si alguna no existe, como
+// QDir::relativeFilePath
+QString ruta_relativa(const QString& carpeta, const QString& ruta);
+// Lo contrario: `rel` (o una absoluta, tal cual) desde `carpeta`, limpia y
+// con `carpeta` como de verdad está en el disco
+QString ruta_desde(const QString& carpeta, const QString& rel);
+
 // La lista con que trabaja el programa, para quien no la recibe (lee_sistema
 // y texto_sistema de mcu-sim-build): la pone la ventana al leer su
 // configuración y al cambiarla

@@ -424,7 +424,8 @@ que no se captura, lo dice y no arma nada.
 **Las medidas**, abajo: los cursores, Δt y 1/Δt, y de la sonda elegida —entre
 los cursores, o en lo que se ve— los flancos, el periodo, la frecuencia, el
 ciclo de trabajo y los pulsos más corto y más largo. **«Exportar VCD…»** lo
-guarda para GTKWave, Surfer o PulseView. Lo guardado ocupa como mucho 64 MB
+guarda para GTKWave, Surfer o PulseView, con fin de línea LF en todos los
+sistemas (como el `--vcd` de `mcu-sim`: el mismo fichero en Windows). Lo guardado ocupa como mucho 64 MB
 (`analizador.mb` en la configuración); pasado eso, se olvida lo más viejo.
 
 **Los decodificadores** leen UART, SPI e I²C sobre las sondas digitales y
@@ -448,7 +449,7 @@ cursores) y sus valores, y en un UART con errores, los baudios que dicen sus
 pulsos («¿baud=9600?»). Los cursores se pegan al principio y al final de una
 trama. **«Quitar»** con la fila de un decodificador elegida lo quita; y
 **«Exportar tramas…»** las guarda todas en CSV (fila, instantes, tipo, valor,
-texto, error). Se recuerdan por placa, como las sondas
+texto, error), también con LF. Se recuerdan por placa, como las sondas
 (`analizador.decodificadores`).
 
 `placas/protocolos_f407.xml` de `mcu-sim` tiene los tres a la vista, con el

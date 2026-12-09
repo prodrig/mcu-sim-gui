@@ -233,7 +233,9 @@ void HistoriaOndas::recorta()
 bool HistoriaOndas::exporta_vcd(const QString& ruta, QString* error, double paso_ps) const
 {
     QSaveFile f(ruta);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    // Sin QIODevice::Text: con LF también en Windows, como el --vcd de mcu-sim
+    // (el mismo fichero en todas partes, y comparable byte a byte)
+    if (!f.open(QIODevice::WriteOnly)) {
         if (error) *error = f.errorString();
         return false;
     }

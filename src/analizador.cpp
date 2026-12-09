@@ -676,7 +676,8 @@ void Analizador::decodifica()
 bool Analizador::exporta_tramas(const QString& ruta, QString* error) const
 {
     QFile f(ruta);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    // Con LF en todas partes, como el VCD
+    if (!f.open(QIODevice::WriteOnly)) {
         if (error) *error = f.errorString();
         return false;
     }

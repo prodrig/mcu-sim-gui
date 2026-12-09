@@ -1,5 +1,7 @@
 #include "exporta_placa.h"
 
+#include "carpetas_busqueda.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -71,7 +73,7 @@ QString ruta_dibujo(const Documento& d, const QString& carpeta)
 {
     if (d.dibujo.isEmpty()) return {};
     if (carpeta.isEmpty() || QFileInfo(d.dibujo).isRelative()) return d.dibujo;
-    return QDir(carpeta).relativeFilePath(d.dibujo);
+    return ruta_relativa(carpeta, d.dibujo);
 }
 
 QVector<OrdenPlaca> orden_placa(const Documento& d)

@@ -1,5 +1,7 @@
 #include "abre.h"
 
+#include "carpetas_busqueda.h"
+
 #include <QDir>
 #include <QRegularExpression>
 #include <QXmlStreamReader>
@@ -503,7 +505,7 @@ Abierta abre_placa(const QString& texto, const Catalogo& c, const QString& carpe
     // Lo que no son patillas, y el dibujo propio
     copia_placa(p, d);
     if (!p.ilustracion.isEmpty())
-        d.dibujo = carpeta.isEmpty() ? p.ilustracion : QDir(carpeta).absoluteFilePath(p.ilustracion);
+        d.dibujo = carpeta.isEmpty() ? p.ilustracion : ruta_desde(carpeta, p.ilustracion);
 
     // Los comentarios
     ab.perdidos = pon_comentarios(texto, d);

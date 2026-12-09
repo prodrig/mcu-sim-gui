@@ -131,6 +131,27 @@ QVector<EntradaCatalogo> catalogo(const QStringList& lista)
 }
 
 namespace {
+QString real(const QString& r)
+{
+    const QString c = QFileInfo(r).canonicalFilePath();
+    return c.isEmpty() ? QDir::cleanPath(QFileInfo(r).absoluteFilePath()) : c;
+}
+}
+
+QString ruta_relativa(const QString& carpeta, const QString& ruta)
+{
+    const QString c = QFileInfo(carpeta).canonicalFilePath(), r = QFileInfo(ruta).canonicalFilePath();
+    if (c.isEmpty() || r.isEmpty()) return QDir(carpeta).relativeFilePath(ruta);
+    return QDir(c).relativeFilePath(r);
+}
+
+QString ruta_desde(const QString& carpeta, const QString& rel)
+{
+    if (QDir::isAbsolutePath(rel)) return QDir::cleanPath(rel);
+    return QDir::cleanPath(QDir(real(carpeta)).absoluteFilePath(rel));
+}
+
+namespace {
 QStringList& globales()
 {
     static QStringList l;

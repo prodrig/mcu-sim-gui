@@ -22,6 +22,7 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 
+#include "carpetas_busqueda.h"
 #include "abre.h"
 #include "biblioteca.h"
 #include "catalogo.h"
@@ -414,7 +415,9 @@ int main(int argc, char** argv)
         QFile h(destino);
         h.open(QIODevice::ReadOnly);
         const QString xd = QString::fromUtf8(h.readAll());
-        const QString rel = QDir(otra.path()).relativeFilePath(dp.dibujo);
+        // Relativa con las carpetas como están en el disco (en macOS el
+        // temporal está bajo /var, que es /private/var)
+        const QString rel = mcusim::ruta_relativa(otra.path(), dp.dibujo);
         comprueba(xd.contains("<placa nombre=\"fresadora-3020\" ilustracion=\"" + rel + "\">"),
                   "y la placa lo nombra, relativo a ella: " + rel.toStdString());
         const Abierta ad = abre_placa(xd, c, otra.path());
