@@ -186,6 +186,7 @@ public:
     Analizador* analizador() const { return analizador_; }
     // Pide al modelo esas sondas (T_CAPTURA) y empieza a guardar lo que llegue
     void pide_captura(const QStringList& sondas, bool completa);
+    void pon_analizador_de(const PlacaGui& p);    // fase G: lo guardado, o lo de la placa
 
 private:
     void espera_modelo();

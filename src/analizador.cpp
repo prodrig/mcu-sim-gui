@@ -159,6 +159,13 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     fila_dec->addWidget(dec_texto_, 1);
     fila_dec->addWidget(dec_anade);
     fila_dec->addWidget(dec_exporta);
+    de_placa_ = new QPushButton(tr("Los de la placa"), this);
+    de_placa_->setObjectName(QStringLiteral("de_la_placa"));
+    de_placa_->setToolTip(tr("Vuelve a las sondas, los decodificadores y el disparo que trae la placa "
+                             "en su <analizador>, olvidando los cambios guardados"));
+    de_placa_->setEnabled(false);
+    fila_dec->addWidget(de_placa_);
+    connect(de_placa_, &QPushButton::clicked, this, &Analizador::pide_los_de_la_placa);
     v->addLayout(fila_dec);
     auto anade_dec = [this] {
         QString e;
@@ -237,6 +244,7 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     connect(retardo_, &QLineEdit::editingFinished, this, &Analizador::arma);
     connect(modo_disparo_, &QComboBox::currentIndexChanged, this, &Analizador::arma);
     connect(antes_, &QSpinBox::valueChanged, this, [this] {
+        avisa_disparo();
         disparador_.pon_antes(antes_->value() / 100.0);
         // Lo que se enseña se mueve con la posición; lo demás sigue igual
         if (disparador_.t_disparo() >= 0) {
@@ -256,6 +264,7 @@ Analizador::Analizador(QWidget* padre) : QWidget(padre)
     connect(para_, &QCheckBox::toggled, this, [this] {
         arma_modelo();
         pinta_estado();
+        avisa_disparo();
     });
     cambia();
     pinta_lista();
@@ -365,6 +374,7 @@ void Analizador::arma()
         seguir_->setEnabled(true);
         arma_modelo();
         pinta_estado();
+        avisa_disparo();
         return;
     }
     seguir_->setChecked(false);
@@ -378,7 +388,41 @@ void Analizador::arma()
     visor_->pon_disparo(-1);
     arma_modelo();
     mira_disparo();
+    avisa_disparo();
 }
+
+// Fase G: si la fila del disparo ha cambiado, se dice (la ventana la guarda)
+void Analizador::avisa_disparo()
+{
+    if (poniendo_) return;
+    const ConfigDisparo c = config_disparo();
+    if (c == ultimo_disparo_) return;
+    ultimo_disparo_ = c;
+    emit cambia_disparo(c);
+}
+
+ConfigDisparo Analizador::config_disparo() const
+{
+    ConfigDisparo c;
+    c.d = disparo();
+    c.modo = modo_disparo();
+    c.antes = antes_->value();
+    c.para = para_->isChecked();
+    return c;
+}
+
+void Analizador::pon_config_disparo(const ConfigDisparo& c)
+{
+    poniendo_ = true;
+    pon_modo_disparo(c.modo);
+    pon_antes(c.antes);
+    pon_parar(c.para);
+    pon_disparo(c.d);
+    poniendo_ = false;
+    ultimo_disparo_ = config_disparo();
+}
+
+void Analizador::pon_hay_de_placa(bool si) { de_placa_->setEnabled(si); }
 
 void Analizador::mira_disparo()
 {

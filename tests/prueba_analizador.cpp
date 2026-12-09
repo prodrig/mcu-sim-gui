@@ -42,6 +42,12 @@
 //       sondas por su numero en lo capturado, lo que no se puede, y la
 //       pestaña con «Parar la simulacion» que lo pide al armarse, lo desarma
 //       al quitarlo y dice donde se paro;
+//   A15 (fase G) lo que trae la placa: el <analizador> de T_PLACA leido; la
+//       fila del disparo como atributos, ida y vuelta, y lo que no vale; la
+//       pestaña que avisa de cada cambio del disparo y «Los de la placa»; y
+//       con MCU_SIM, la ventana con placas/sondas_demo.xml sin nada guardado
+//       pone lo de la placa, guarda el disparo que se cambia, y «Los de la
+//       placa» lo olvida;
 //   A8  con MCU_SIM y MCU_SIM_SRC (si no, se salta): la ventana entera contra
 //       el mcu-sim de verdad y placas/sondas_demo.xml -un reloj, un contador,
 //       el condensador del reset y un LED-, con las sondas pedidas desde la
@@ -74,6 +80,7 @@
 #include "analizador.h"
 #include "comun.h"
 #include "disparo.h"
+#include "placa.h"
 #include "historia_ondas.h"
 #include "ilustracion.h"
 #include "ventana_principal.h"
@@ -801,6 +808,72 @@ int main(int argc, char** argv)
     }
 
     // -------------------------------------------------------------------------
+    std::printf("A15 Lo que trae la placa: su <analizador>\n");
+    {
+        const QByteArray xml =
+            "<placa nombre=\"p\">\n"
+            "  <analizador completa=\"si\">\n"
+            "    <sonda ref=\"ck\"/>\n"
+            "    <sonda ref=\"clr\" tipo=\"analogica\" banda=\"0.01\"/>\n"
+            "    <sonda ref=\"qa\" umbral=\"2\"/>\n"
+            "    <decodificador def=\"uart rx=ck baud=9600\"/>\n"
+            "    <disparo tipo=\"patron\" patron=\"qa=1 qd=1\" dly=\"7us\" modo=\"unico\" antes=\"25\" para=\"si\"/>\n"
+            "  </analizador>\n"
+            "</placa>\n";
+        PlacaGui pg;
+        QString e;
+        const bool ok = junta_placa(xml, {}, pg, e);
+        const AnalizadorGui& a = pg.analizador;
+        comprueba(ok && a.hay && a.hay_completa && a.completa &&
+                      a.sondas == QStringList({"ck", "clr:analogica:0.01", "qa:digital:2"}) &&
+                      a.decodificadores == QStringList{"uart rx=ck baud=9600"} &&
+                      a.disparo.value("tipo") == "patron" && a.disparo.value("dly") == "7us",
+                  "T_PLACA con su <analizador>: las sondas como --sonda, el decodificador y el disparo");
+        ConfigDisparo c;
+        comprueba(lee_config_disparo(a.disparo, c, &e) && c.d.tipo == Disparo::PATRON && c.d.patron.size() == 2 &&
+                      c.d.retardo_ps == 7e6 && c.modo == Disparador::UNICO && c.antes == 25 && c.para,
+                  "el disparo, leido: el patron, sus 7 us, unico, 25 % antes y parar la simulacion");
+        ConfigDisparo c2;
+        comprueba(lee_config_disparo(atributos_disparo(c), c2) && c2 == c && atributos_disparo(c) == QMap<QString, QString>(
+                      {{"tipo", "patron"}, {"patron", "qa=1 qd=1"}, {"dly", "7us"}, {"modo", "unico"}, {"antes", "25"}, {"para", "si"}}),
+                  "y escrito otra vez, los mismos atributos");
+        ConfigDisparo n;
+        comprueba(lee_config_disparo({{"tipo", "nivel"}, {"sonda", "clr"}, {"sentido", "debajo"}, {"nivel", "1.2"}}, n) &&
+                      n.d.tipo == Disparo::NIVEL && n.d.sentido == Disparo::BAJA && n.d.nivel == 1.2 &&
+                      n.modo == Disparador::NORMAL && n.antes == 50 && !n.para &&
+                      atributos_disparo(n).value("sentido") == "debajo",
+                  "un nivel por debajo de 1,2 V, con lo de siempre");
+        QString e1, e2;
+        comprueba(!lee_config_disparo({{"tipo", "raro"}}, n, &e1) && e1.contains("flanco, nivel o patron") &&
+                      !lee_config_disparo({{"tipo", "flanco"}, {"sonda", "ck"}, {"dly", "pronto"}}, n, &e2) &&
+                      e2.contains("dly") && lee_config_disparo({}, n) && n.d.tipo == Disparo::LIBRE &&
+                      atributos_disparo(n).isEmpty(),
+                  "lo que no vale; y sin atributos, sin disparo");
+
+        Analizador an;
+        an.resize(1000, 400);
+        QVector<ConfigDisparo> avisos;
+        int pide = 0;
+        QObject::connect(&an, &Analizador::cambia_disparo, [&](const ConfigDisparo& x) { avisos << x; });
+        QObject::connect(&an, &Analizador::pide_los_de_la_placa, [&] { ++pide; });
+        an.pon_sondas({"ck", "qa", "qd"});
+        an.pon_config_disparo(c);
+        comprueba(avisos.isEmpty() && an.config_disparo() == c && an.parar() && an.modo_disparo() == Disparador::UNICO,
+                  "poner la fila entera no avisa: es lo que ya hay guardado");
+        an.pon_antes(40);
+        comprueba(avisos.size() == 1 && avisos[0].antes == 40 && avisos[0].d.patron.size() == 2,
+                  "cambiar la parte de antes avisa, con la fila entera");
+        an.pon_parar(false);
+        comprueba(avisos.size() == 2 && !avisos[1].para, "y quitar «Parar la simulacion», tambien");
+        auto* boton = an.findChild<QPushButton*>("de_la_placa");
+        const bool apagado = boton && !boton->isEnabled();
+        an.pon_hay_de_placa(true);
+        if (boton) boton->click();
+        comprueba(apagado && boton && boton->isEnabled() && pide == 1,
+                  "«Los de la placa», apagado si la placa no trae nada; con algo, lo pide");
+    }
+
+    // -------------------------------------------------------------------------
     std::printf("A8 La ventana entera contra mcu-sim\n");
     const QString sim = qEnvironmentVariable("MCU_SIM"), src = qEnvironmentVariable("MCU_SIM_SRC");
     if (sim.isEmpty() || src.isEmpty()) {
@@ -869,6 +942,38 @@ int main(int argc, char** argv)
             an->visor()->pon_vista(0, 60 * US);
             an->visor()->pon_cursores(10 * US, 30 * US);
             an->grab().save(qEnvironmentVariable("MCU_SIM_GUI_CAPTURAS") + "/analizador_demo.png");
+        }
+
+        // Fase G: sin nada guardado para la placa, lo que trae su <analizador>
+        {
+            Configuracion c3;
+            c3.puerto = 0;
+            VentanaPrincipal v3(c3);
+            QProcess p3;
+            p3.setWorkingDirectory(src);
+            p3.start(sim, {"placas/sondas_demo.xml", "--gui", v3.destino_gui()});
+            auto* arr3 = v3.findChild<QPushButton*>("arrancar");
+            espera([&] { return arr3 && arr3->isEnabled(); }, 20000);
+            auto* an3 = v3.analizador();
+            const ConfigDisparo cd = an3->config_disparo();
+            comprueba(an3->sondas() == QStringList({"ck", "qa", "qd", "clr:analogica", "CR.tension"}) &&
+                          cd.d.tipo == Disparo::FLANCO && cd.d.sonda == "qd" && cd.modo == Disparador::UNICO &&
+                          cd.antes == 25 && an3->findChild<QPushButton*>("de_la_placa")->isEnabled(),
+                      "sondas_demo sin nada guardado: sus cinco sondas y su disparo en la subida de qd");
+            an3->pon_antes(60);
+            an3->pon_sondas({"ck"});
+            emit an3->cambian_sondas({"ck"}, false);
+            const Configuracion& cf = v3.configuracion();
+            comprueba(cf.disparos.value("placa sondas-demo").toObject().value("antes").toString() == "60" &&
+                          cf.sondas.value("placa sondas-demo").toArray().size() == 1,
+                      "lo que se cambia se guarda para la placa: el disparo con 60 % antes, y una sonda");
+            an3->findChild<QPushButton*>("de_la_placa")->click();
+            comprueba(!v3.configuracion().disparos.contains("placa sondas-demo") &&
+                          !v3.configuracion().sondas.contains("placa sondas-demo") && an3->sondas().size() == 5 &&
+                          an3->config_disparo().antes == 25,
+                      "«Los de la placa»: lo guardado se olvida, y vuelven sus cinco sondas y su disparo");
+            p3.kill();
+            p3.waitForFinished(5000);
         }
 
         // Fase E: otra ejecucion, que se para en el disparo

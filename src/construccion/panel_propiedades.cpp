@@ -391,7 +391,9 @@ void PanelPropiedades::placa()
                 if (r.hasError()) return r.errorString();
                 if (raices != 1) return QStringLiteral("un solo <%1>").arg(nombre);
             }
-            (nombre == QLatin1String("vista3d") ? x.vista3d : x.ilustracion) = t;
+            (nombre == QLatin1String("vista3d")      ? x.vista3d
+             : nombre == QLatin1String("analizador") ? x.analizador
+                                                     : x.ilustracion) = t;
             return {};
         };
     };
@@ -404,6 +406,11 @@ void PanelPropiedades::placa()
            QStringLiteral("<vista3d ...> ... </vista3d>, tal cual\n"
                           "La vista 3D de la ventana. Vacía: no hay"),
            6, un_elemento(QStringLiteral("vista3d")));
+    bloque(QStringLiteral("<analizador>"), d.analizador,
+           QStringLiteral("<analizador> ... </analizador>, tal cual\n"
+                          "Las sondas, los decodificadores y el disparo con los que la ventana abre la placa "
+                          "(doc/parts.md §2.9 de mcu-sim). Vacío: no hay"),
+           4, un_elemento(QStringLiteral("analizador")));
     auto* ayuda = new QLabel(QStringLiteral(
         "<small>Arrastra piezas desde la biblioteca. Ctrl+clic en los terminales para elegirlos, y "
         "Ctrl+U (curva) o Ctrl+T (tramos) para unirlos: con más de dos, en estrella desde el primero. "

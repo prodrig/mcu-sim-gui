@@ -296,6 +296,39 @@ int main(int argc, char** argv)
                   "<ref> es una referencia, no un <hijo>");
     }
 
+    std::printf("== el <analizador> (fase G del analizador logico): protocolos_f407\n");
+    {
+        const QString ruta = src + "/placas/protocolos_f407.xml";
+        QFile f(ruta);
+        f.open(QIODevice::ReadOnly);
+        const QString orig = QString::fromUtf8(f.readAll());
+        const PlacaLeida p = lee_placa(orig);
+        comprueba(p.analizador.startsWith("<analizador>") && p.analizador.endsWith("</analizador>") &&
+                      p.analizador.count("<sonda ") == 6 && p.analizador.count("<decodificador ") == 3,
+                  "el <analizador>, tal cual: sus seis sondas y sus tres decodificadores");
+        // Una placa escrita a mano, sin <build>: se importa (se reconstruye)
+        QString mot;
+        Documento d = reconstruye(p, c, &mot);
+        pon_comentarios(orig, d);
+        const QString x = texto(d, c);
+        comprueba(mot.isEmpty() && x.contains("  " + p.analizador + "\n") &&
+                      d.prefijos.value("analizador").contains("El analizador logico"),
+                  "importada y exportada: el <analizador> tal cual, con el comentario de encima (" +
+                      mot.toStdString() + ")");
+        const Abierta b = abre_placa(x, c);
+        comprueba(b.vale() && texto(b.doc, c) == x, "reabierto, con los mismos bytes");
+        if (!sim.isEmpty()) {
+            const QString r = tmp.path() + "/protocolos_f407.xml";
+            QFile g(r);
+            g.open(QIODevice::WriteOnly);
+            g.write(x.toUtf8());
+            g.close();
+            const Validacion v = valida_fichero(sim, r, 60000, true);
+            comprueba(v.valida && v.texto().contains("[sonda de la placa] PB7"),
+                      "y mcu-sim la valida, con sus sondas de la placa");
+        }
+    }
+
     std::printf("== lo que no son patillas: la fresadora 3020\n");
     {
         const QString ruta = src + "/placas/fresadora_3020.xml";

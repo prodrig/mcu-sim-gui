@@ -42,6 +42,7 @@ struct PlacaLeida {
     QVector<Componente> componentes;
     QVector<Transmision> transmisiones;
     QString ilustracion_tabla, vista3d;           // el elemento entero, tal cual, con sus comentarios
+    QString analizador;                           // el <analizador> (fase G del analizador lógico), tal cual
     QStringList no_soportado;     // lo que mcu-sim-build todavía no dibuja
 };
 

@@ -323,4 +323,83 @@ bool Disparador::mira(const HistoriaOndas& h, double ancho, double& t0)
     return false;
 }
 
+// --- Fase G: la fila del disparo, como atributos --------------------------------
+bool ConfigDisparo::operator==(const ConfigDisparo& o) const
+{
+    return atributos_disparo(*this) == atributos_disparo(o);
+}
+
+bool lee_config_disparo(const QMap<QString, QString>& at, ConfigDisparo& c, QString* error)
+{
+    auto mal = [&](const QString& e) {
+        if (error) *error = e;
+        return false;
+    };
+    ConfigDisparo n;
+    if (at.isEmpty()) {
+        c = n;
+        return true;
+    }
+    const QString tipo = at.value(QStringLiteral("tipo"));
+    if (tipo == QLatin1String("flanco")) n.d.tipo = Disparo::FLANCO;
+    else if (tipo == QLatin1String("nivel")) n.d.tipo = Disparo::NIVEL;
+    else if (tipo == QLatin1String("patron")) n.d.tipo = Disparo::PATRON;
+    else if (tipo.isEmpty() || tipo == QLatin1String("libre")) n.d.tipo = Disparo::LIBRE;
+    else return mal(QStringLiteral("tipo=\"%1\": es flanco, nivel o patron").arg(tipo));
+    n.d.sonda = at.value(QStringLiteral("sonda"));
+    const QString s = at.value(QStringLiteral("sentido"), QStringLiteral("sube"));
+    if (s == QLatin1String("sube") || s == QLatin1String("encima")) n.d.sentido = Disparo::SUBE;
+    else if (s == QLatin1String("baja") || s == QLatin1String("debajo")) n.d.sentido = Disparo::BAJA;
+    else if (s == QLatin1String("ambos")) n.d.sentido = Disparo::AMBOS;
+    else return mal(QStringLiteral("sentido=\"%1\": es sube, baja, ambos, encima o debajo").arg(s));
+    bool ok = true;
+    if (at.contains(QStringLiteral("nivel"))) {
+        n.d.nivel = at.value(QStringLiteral("nivel")).toDouble(&ok);
+        if (!ok) return mal(QStringLiteral("nivel=\"%1\": es un numero").arg(at.value(QStringLiteral("nivel"))));
+    }
+    if (at.contains(QStringLiteral("dly")) && !Disparo::lee_tiempo(at.value(QStringLiteral("dly")), n.d.retardo_ps))
+        return mal(QStringLiteral("dly=\"%1\": es un tiempo, como 1ms").arg(at.value(QStringLiteral("dly"))));
+    if (n.d.tipo == Disparo::PATRON) {
+        QString e;
+        if (!Disparo::lee_patron(at.value(QStringLiteral("patron")), n.d.patron, &e, &n.d.retardo_ps))
+            return mal(QStringLiteral("patron=: %1").arg(e));
+    }
+    const QString m = at.value(QStringLiteral("modo"), QStringLiteral("normal"));
+    if (m == QLatin1String("unico")) n.modo = Disparador::UNICO;
+    else if (m == QLatin1String("normal")) n.modo = Disparador::NORMAL;
+    else if (m == QLatin1String("automatico")) n.modo = Disparador::AUTOMATICO;
+    else return mal(QStringLiteral("modo=\"%1\": es unico, normal o automatico").arg(m));
+    if (at.contains(QStringLiteral("antes"))) {
+        n.antes = at.value(QStringLiteral("antes")).toInt(&ok);
+        if (!ok || n.antes < 0 || n.antes > 100) return mal(QStringLiteral("antes= es de 0 a 100"));
+    }
+    n.para = at.value(QStringLiteral("para")) == QLatin1String("si");
+    c = n;
+    return true;
+}
+
+QMap<QString, QString> atributos_disparo(const ConfigDisparo& c)
+{
+    QMap<QString, QString> at;
+    if (c.d.tipo == Disparo::LIBRE) return at;
+    static const char* tipos[] = {"libre", "flanco", "nivel", "patron"};
+    at.insert(QStringLiteral("tipo"), QLatin1String(tipos[c.d.tipo]));
+    if (c.d.tipo == Disparo::PATRON) at.insert(QStringLiteral("patron"), c.d.texto_patron());
+    else {
+        at.insert(QStringLiteral("sonda"), c.d.sonda);
+        const bool nivel = c.d.tipo == Disparo::NIVEL;
+        at.insert(QStringLiteral("sentido"),
+                  c.d.sentido == Disparo::BAJA ? QLatin1String(nivel ? "debajo" : "baja")
+                  : c.d.sentido == Disparo::AMBOS && !nivel ? QLatin1String("ambos")
+                                                            : QLatin1String(nivel ? "encima" : "sube"));
+        at.insert(QStringLiteral("nivel"), QString::number(c.d.nivel, 'g', 10));
+    }
+    if (c.d.retardo_ps > 0) at.insert(QStringLiteral("dly"), Disparo::texto_tiempo(c.d.retardo_ps));
+    static const char* modos[] = {"unico", "normal", "automatico"};
+    at.insert(QStringLiteral("modo"), QLatin1String(modos[c.modo]));
+    at.insert(QStringLiteral("antes"), QString::number(c.antes));
+    if (c.para) at.insert(QStringLiteral("para"), QStringLiteral("si"));
+    return at;
+}
+
 } // namespace mcusim

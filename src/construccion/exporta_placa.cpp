@@ -186,6 +186,9 @@ QString xml_placa(const Documento& d, const Catalogo& c, const Redes& r, const Q
     // La tabla de la ilustración y la vista 3D, tal cual
     if (!d.ilustracion.isEmpty()) o += prefijo(QStringLiteral("ilustracion")) + QStringLiteral("  ") + d.ilustracion + QLatin1Char('\n');
     if (!d.vista3d.isEmpty()) o += prefijo(QStringLiteral("vista3d")) + QStringLiteral("  ") + d.vista3d + QLatin1Char('\n');
+    // El analizador lógico (fase G), tal cual: mcu-sim-build no lo edita
+    if (!d.analizador.isEmpty())
+        o += prefijo(QStringLiteral("analizador")) + QStringLiteral("  ") + d.analizador + QLatin1Char('\n');
     // El <build> (§7): lo que solo usa mcu-sim-build
     const QRectF m = marco_efectivo(d, c);
     o += d.prefijos.contains(QStringLiteral("build")) ? prefijo(QStringLiteral("build"))

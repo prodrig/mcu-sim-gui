@@ -81,7 +81,7 @@ bool Documento::operator==(const Documento& o) const
     return nombre == o.nombre && marco == o.marco && instancias == o.instancias &&
            conexiones == o.conexiones && bus == o.bus && cabecera_propia == o.cabecera_propia &&
            cabecera == o.cabecera && prefijos == o.prefijos && transmisiones == o.transmisiones &&
-           ilustracion == o.ilustracion && vista3d == o.vista3d &&
+           ilustracion == o.ilustracion && vista3d == o.vista3d && analizador == o.analizador &&
            atributos_placa == o.atributos_placa && dibujo == o.dibujo;
 }
 

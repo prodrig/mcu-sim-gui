@@ -123,7 +123,8 @@ Comentarios comentarios_de(const QString& t)
             fin = c + tag.size() + 3;
             // Los comentarios de dentro se pierden, salvo en la <ilustracion>
             // y la <vista3d>, que se copian tal cual
-            const bool tal_cual = tag == QLatin1String("ilustracion") || tag == QLatin1String("vista3d");
+            const bool tal_cual = tag == QLatin1String("ilustracion") || tag == QLatin1String("vista3d") ||
+                                  tag == QLatin1String("analizador");
             auto it = re_com.globalMatch(tal_cual ? QString() : t.mid(fin_tag + 1, c - fin_tag - 1));
             while (it.hasNext()) {
                 const auto m = it.next();
@@ -135,7 +136,8 @@ Comentarios comentarios_de(const QString& t)
         QString clave;
         if (tag == QLatin1String("build")) {
             clave = QStringLiteral("build");
-        } else if (tag == QLatin1String("ilustracion") || tag == QLatin1String("vista3d")) {
+        } else if (tag == QLatin1String("ilustracion") || tag == QLatin1String("vista3d") ||
+                   tag == QLatin1String("analizador")) {
             clave = tag;
         } else if (tag == QLatin1String("mcu") || tag == QLatin1String("nodo") || tag == QLatin1String("componente") ||
                    tag == QLatin1String("transmision")) {
@@ -507,7 +509,7 @@ Abierta abre_placa(const QString& texto, const Catalogo& c, const QString& carpe
     ab.perdidos = pon_comentarios(texto, d);
     if (!ab.perdidos.isEmpty())
         ab.avisos << QStringLiteral("%1 comentarios no están justo encima de un <mcu>, un <nodo>, un "
-                                    "<componente>, una <transmision>, la <ilustracion>, la <vista3d> o el "
+                                    "<componente>, una <transmision>, la <ilustracion>, la <vista3d>, el <analizador> o el "
                                     "<build>, y se pierden al exportar:\n    %2")
                          .arg(ab.perdidos.size()).arg(ab.perdidos.join(QStringLiteral("\n    ")));
     return ab;

@@ -36,7 +36,7 @@ PlacaLeida lee_placa(const QString& texto_original, QString* error)
     QXmlStreamReader x(texto);
     int prof = 0;
     bool en_build = false;          // el <build> lo lee abre.cpp
-    bool en_bloque = false;         // <ilustracion> y <vista3d>: se copian tal cual
+    bool en_bloque = false;         // <ilustracion>, <vista3d> y <analizador>: se copian tal cual
     PlacaLeida::Componente* co = nullptr;
     while (!x.atEnd()) {
         x.readNext();
@@ -51,10 +51,12 @@ PlacaLeida lee_placa(const QString& texto_original, QString* error)
         const auto at = x.attributes();
         const QString n = x.name().toString();
         if (prof == 2 && n == QLatin1String("build")) en_build = true;
-        if (prof == 2 && (n == QLatin1String("ilustracion") || n == QLatin1String("vista3d"))) {
+        if (prof == 2 && (n == QLatin1String("ilustracion") || n == QLatin1String("vista3d") ||
+                          n == QLatin1String("analizador"))) {
             en_bloque = true;
             const QString t = elemento_tal_cual(texto_original, n);
             if (n == QLatin1String("vista3d")) p.vista3d = t;
+            else if (n == QLatin1String("analizador")) p.analizador = t;
             else p.ilustracion_tabla = t;
             continue;
         }
@@ -246,6 +248,7 @@ void copia_placa(const PlacaLeida& p, Documento& d)
     d.transmisiones = p.transmisiones;
     d.ilustracion = p.ilustracion_tabla;
     d.vista3d = p.vista3d;
+    d.analizador = p.analizador;
 }
 
 QStringList hijos_no_admitidos(const PlacaLeida::Componente& co, const Catalogo& c)

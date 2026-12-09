@@ -36,6 +36,7 @@
 #ifndef MCU_SIM_GUI_DISPARO_H
 #define MCU_SIM_GUI_DISPARO_H
 
+#include <QMap>
 #include <QPair>
 #include <QString>
 #include <QVector>
@@ -124,6 +125,22 @@ private:
     double  desde_ = 0, pendiente_ = -1, t_ = -1, tc_ = -1, referencia_ = 0;
     int     disparos_ = 0;
 };
+
+// Fase G: todo lo de la fila del disparo -el disparo, el modo, la parte de
+// antes y si para la simulación-, para guardarlo en la placa (<disparo>) o
+// en la configuración de la ventana, con los mismos atributos
+struct ConfigDisparo {
+    Disparo          d;
+    Disparador::Modo modo = Disparador::NORMAL;
+    int              antes = 50;      // %
+    bool             para = false;
+    bool operator==(const ConfigDisparo& o) const;
+};
+// De los atributos de un <disparo> (tipo, sonda, sentido, nivel, patron, dly,
+// modo, antes, para). Vacíos: sin disparo. false, con `error`, si no valen
+bool lee_config_disparo(const QMap<QString, QString>& at, ConfigDisparo& c, QString* error = nullptr);
+// Y al revés; vacío sin disparo
+QMap<QString, QString> atributos_disparo(const ConfigDisparo& c);
 
 } // namespace mcusim
 

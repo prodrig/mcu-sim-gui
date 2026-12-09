@@ -89,6 +89,7 @@ bool Configuracion::lee(const QString& ruta, Configuracion& c, QString& error)
     const QJsonObject an = r.value(QStringLiteral("analizador")).toObject();
     c.sondas = an.value(QStringLiteral("sondas")).toObject();
     c.decodificadores = an.value(QStringLiteral("decodificadores")).toObject();
+    c.disparos = an.value(QStringLiteral("disparos")).toObject();
     c.captura_completa = an.value(QStringLiteral("completa")).toBool(false);
     c.analizador_mb = qBound(1, an.value(QStringLiteral("mb")).toInt(c.analizador_mb), 4096);
     return true;
@@ -134,6 +135,7 @@ bool Configuracion::guarda(QString& error) const
     pon(QStringLiteral("ilustracion"), QStringLiteral("disposiciones"), disposiciones);
     pon(QStringLiteral("analizador"), QStringLiteral("sondas"), sondas);
     pon(QStringLiteral("analizador"), QStringLiteral("decodificadores"), decodificadores);
+    pon(QStringLiteral("analizador"), QStringLiteral("disparos"), disparos);
     pon(QStringLiteral("analizador"), QStringLiteral("completa"), captura_completa);
     pon(QStringLiteral("analizador"), QStringLiteral("mb"), analizador_mb);
     QDir().mkpath(QFileInfo(ruta).absolutePath());

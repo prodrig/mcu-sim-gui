@@ -319,7 +319,15 @@ en el menú.
 ![El menú del botón derecho sobre un botón: sus mandos y, debajo, su sonda elegida con el tick](img/menu_sondas.png)
 
 La lista se recuerda por placa, en la configuración de la ventana
-(`analizador.sondas`), no en el XML de la placa; el disparo no se guarda.
+(`analizador.sondas`), y también los decodificadores y el disparo
+(`analizador.decodificadores` y `analizador.disparos`). **Una placa puede
+traerlos puestos** en su XML, en un `<analizador>` (`doc/parts.md` §2.9 de
+`mcu-sim`): si la ventana no tiene nada guardado para ella, se abre con lo que
+trae —`placas/sondas_demo.xml` llega con sus cinco sondas y un disparo en la
+subida de `qd`; `placas/protocolos_f407.xml`, con sus seis sondas y los tres
+decodificadores—. En cuanto se cambia algo, se guarda lo propio; el botón
+**«Los de la placa»** (en la fila de los decodificadores, encendido si la placa
+trae un `<analizador>`) lo olvida y vuelve a lo de la placa.
 **Antes de arrancar se piden solas**, y graban desde el primer instante; con la simulación en marcha, al pulsar
 **«Capturar»** —lo de antes se olvida—. El modo dice qué pasa si la ventana no
 da abasto: **con huecos**, el modelo tira lo que no cabe y el hueco sale rayado;

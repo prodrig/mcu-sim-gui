@@ -387,6 +387,7 @@ reabre y se vuelve a exportar con los mismos bytes (`prueba_reabre`).
 | `<ref nombre componente>` | `Instancia::refs`, en orden | tras los `<pin>` y los hijos | por cada referencia de la ficha, una lista con las piezas **de su tipo** (`<referencia tipo>`, §4.2); «e0, e1 ...» de una `Transmision` no | se sigue / se quita |
 | `<transmision id cadena>` | `Documento::transmisiones` | cada una **tras la última pieza de su cadena** | en la placa, como XML, con *Aplicar*: solo `id` y `cadena`, con piezas que estén y un id libre | se sigue / sale de la cadena; vacía, se va |
 | `<ilustracion>`, `<vista3d>` | el elemento entero, **tal cual**, con sus comentarios | tras los componentes | en la placa, como XML, con *Aplicar* (bien formado y del nombre que toca) | `pieza=` se sigue (no `elemento=`, que es del dibujo) / se quitan los `<enlace>`, `<solido>` y `<superficie>` con su `pieza=` |
+| `<analizador>` (fase G del analizador lógico, 09-12-2026) | el elemento entero, **tal cual**, con sus comentarios | tras la `<vista3d>` | en la placa, como XML, con *Aplicar*, igual | no se sigue: una `<sonda ref>` a una pieza renombrada o borrada la dice `mcu-sim` al validar |
 | atributos de `<placa>` (`giro`, `escala`, `lienzo`...) | `Documento::atributos_placa` | tal cual | — | — |
 | el **dibujo propio** | `Documento::dibujo`, la ruta absoluta del SVG | `<placa ilustracion="...">`, **relativa** a donde se escribe; y el SVG compuesto **no se escribe** | en la placa, «Dibujo propio»: desmarcarlo pasa al compuesto | — |
 

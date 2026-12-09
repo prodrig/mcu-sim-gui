@@ -21,8 +21,8 @@
 //   * sus REFERENCIAS a otras piezas, los <ref nombre componente> (el Carro
 //     de un FinalCarrera, el CanWire de un CanTransceiver), en orden;
 //   * de la placa: sus CADENAS MECÁNICAS (<transmision id cadena>), su tabla
-//     <ilustracion> y su <vista3d>, estas dos TAL CUAL -el elemento entero,
-//     con sus comentarios-, sus otros atributos (giro, escala, lienzo...) y
+//     <ilustracion>, su <vista3d> y su <analizador>, estas tres TAL CUAL -el
+//     elemento entero, con sus comentarios-, sus otros atributos (giro, escala, lienzo...) y
 //     su DIBUJO PROPIO, si no usa el que compone mcu-sim-build;
 //   * el MARCO de la placa (mm), o nulo para el que abarca todo;
 //   * las redes que son BUS (varias piezas que conducen en el mismo nodo): por
@@ -119,6 +119,7 @@ struct Documento {
     QVector<Transmision> transmisiones;
     QString ilustracion;             // <ilustracion>...</ilustracion>, tal cual; vacío: no hay
     QString vista3d;                 // <vista3d ...>...</vista3d>, tal cual
+    QString analizador;              // <analizador>...</analizador> (fase G del analizador lógico), tal cual
     QVector<QPair<QString, QString>> atributos_placa;   // los de <placa> salvo nombre e ilustracion
     // El dibujo propio de la placa: la ruta ABSOLUTA del SVG (o, si no se
     // sabe dónde está la placa, la de su ilustracion=, tal cual). Vacío: el

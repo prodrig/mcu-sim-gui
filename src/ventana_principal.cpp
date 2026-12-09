@@ -158,6 +158,29 @@ void VentanaPrincipal::construye()
         statusBar()->showMessage(tr("la simulacion se ha parado en el disparo: t = %1 ms")
                                      .arg(double(tp) / 1e9, 0, 'f', 6));
     });
+    // Fase G: el disparo, guardado por placa; y «Los de la placa»
+    connect(analizador_, &Analizador::cambia_disparo, this, [this](const ConfigDisparo& c) {
+        if (ses_.placa().nombre.isEmpty()) return;
+        QJsonObject o;
+        const QMap<QString, QString> at = atributos_disparo(c);
+        for (auto it = at.cbegin(); it != at.cend(); ++it) o.insert(it.key(), it.value());
+        cfg_.disparos.insert(VistaIlustracion::clave_disposicion(ses_.placa()), o);
+        QString e;
+        if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+    });
+    connect(analizador_, &Analizador::pide_los_de_la_placa, this, [this] {
+        if (ses_.placa().nombre.isEmpty()) return;
+        const QString k = VistaIlustracion::clave_disposicion(ses_.placa());
+        cfg_.sondas.remove(k);
+        cfg_.decodificadores.remove(k);
+        cfg_.disparos.remove(k);
+        QString e;
+        if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+        pon_analizador_de(ses_.placa());
+        // Las sondas, también al modelo, si ya hay sesion
+        if (ses_.estado() == Sesion::Estado::Lista || ses_.estado() == Sesion::Estado::Corriendo)
+            pide_captura(analizador_->sondas(), analizador_->completa());
+    });
     connect(analizador_, &Analizador::cambian_decodificadores, this, [this](const QStringList& l) {
         if (ses_.placa().nombre.isEmpty()) return;
         cfg_.decodificadores.insert(VistaIlustracion::clave_disposicion(ses_.placa()), QJsonArray::fromStringList(l));
@@ -583,16 +606,7 @@ void VentanaPrincipal::pon_placa()
         }
         c.sort();
         analizador_->pon_candidatos(c);
-        const QJsonValue g = cfg_.sondas.value(VistaIlustracion::clave_disposicion(p));
-        QStringList l;
-        for (const QJsonValue& x : g.toArray()) l << x.toString();
-        analizador_->pon_sondas(l);
-        analizador_->pon_completa(cfg_.captura_completa);
-        if (ilus_) ilus_->pon_sondas(l);
-        QStringList dl;
-        for (const QJsonValue& x : cfg_.decodificadores.value(VistaIlustracion::clave_disposicion(p)).toArray())
-            dl << x.toString();
-        analizador_->pon_decodificadores(dl);
+        pon_analizador_de(p);
     }
     const auto& h = ses_.hola();
     QString fw = h.value(QStringLiteral("firmware"));
@@ -1082,6 +1096,37 @@ void VentanaPrincipal::llega_serie(quint16 pieza, const QByteArray& b)
         if (i != abajo_->currentIndex()) abajo_->tabBar()->setTabTextColor(i, QColor(0x1f, 0x6f, 0xd0));
         return;
     }
+}
+
+// Fase G: lo del analizador para esta placa -lo guardado en la
+// configuración, o si no hay nada, lo que trae su <analizador>-
+void VentanaPrincipal::pon_analizador_de(const PlacaGui& p)
+{
+    const QString k = VistaIlustracion::clave_disposicion(p);
+    const AnalizadorGui& a = p.analizador;
+    QStringList l;
+    const bool propias = cfg_.sondas.contains(k);
+    if (propias)
+        for (const QJsonValue& x : cfg_.sondas.value(k).toArray()) l << x.toString();
+    else l = a.sondas;
+    analizador_->pon_sondas(l);
+    analizador_->pon_completa(!propias && a.hay_completa ? a.completa : cfg_.captura_completa);
+    if (ilus_) ilus_->pon_sondas(l);
+    QStringList dl;
+    if (cfg_.decodificadores.contains(k))
+        for (const QJsonValue& x : cfg_.decodificadores.value(k).toArray()) dl << x.toString();
+    else dl = a.decodificadores;
+    analizador_->pon_decodificadores(dl);
+    QMap<QString, QString> at;
+    if (cfg_.disparos.contains(k)) {
+        const QJsonObject o = cfg_.disparos.value(k).toObject();
+        for (auto it = o.begin(); it != o.end(); ++it) at.insert(it.key(), it.value().toString());
+    } else at = a.disparo;
+    ConfigDisparo c;
+    QString e;
+    if (lee_config_disparo(at, c, &e)) analizador_->pon_config_disparo(c);
+    else statusBar()->showMessage(tr("el disparo de la placa no vale: %1").arg(e));
+    analizador_->pon_hay_de_placa(a.hay);
 }
 
 void VentanaPrincipal::pide_captura(const QStringList& sondas, bool completa)

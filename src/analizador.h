@@ -23,6 +23,8 @@
 //     sobre las sondas digitales, escritos en una línea -«uart rx=PA2
 //     baud=115200 8N1»-, cada uno en su fila del visor; se recuerdan por
 //     placa como las sondas, y «Exportar tramas...» los saca en CSV;
+//   * lo que trae la PLACA (fase G, su <analizador>): «Los de la placa»
+//     vuelve a sus sondas, sus decodificadores y su disparo;
 //   * ABAJO, las medidas: los dos cursores y lo que hay entre ellos -Δt y
 //     1/Δt-, y de la sonda elegida, entre los cursores o en lo que se ve, los
 //     flancos, el periodo, la frecuencia, el ciclo de trabajo y los pulsos.
@@ -105,6 +107,11 @@ public:
     void                 pon_decodificadores(const QStringList& l);
     const QVector<Decodificacion>& decodificaciones() const { return dec_; }
     bool                 exporta_tramas(const QString& ruta, QString* error = nullptr) const;
+    // Fase G: la fila del disparo entera, para guardarla y ponerla
+    ConfigDisparo        config_disparo() const;
+    void                 pon_config_disparo(const ConfigDisparo& c);
+    // «Los de la placa»: si la placa trae un <analizador>, el botón lo pide
+    void                 pon_hay_de_placa(bool si);
     // Fase E: «Parar la simulación»: con él, cada vez que se arma, el disparo
     // va también al modelo (`pide_parada`), que se pone en pausa en él
     void                 pon_parar(bool si);
@@ -120,6 +127,11 @@ signals:
     // La lista ha cambiado: para recordarla
     void cambian_sondas(const QStringList& sondas, bool completa);
     void cambian_decodificadores(const QStringList& decodificadores);
+    // Fase G: la fila del disparo ha cambiado (para guardarla en la configuración)
+    void cambia_disparo(const mcusim::ConfigDisparo& c);
+    // «Los de la placa»: volver a las sondas, los decodificadores y el disparo
+    // que trae el <analizador> de la placa
+    void pide_los_de_la_placa();
     // Que la ventana mande T_PARA_SI (fase E); PS_NADA la desarma
     void pide_parada(const mcusim::proto::CabParaSi& c, const QVector<mcusim::proto::PatronParaSi>& patron);
 
@@ -132,6 +144,7 @@ private:
     void mira_disparo();
     void pinta_estado();
     void arma_modelo();
+    void avisa_disparo();
     void decodifica();
     void exporta_tramas_con_dialogo();
 
@@ -159,6 +172,9 @@ private:
     QCheckBox*    para_ = nullptr;
     QVector<Decodificacion> dec_;
     QLineEdit*    dec_texto_ = nullptr;
+    QPushButton*  de_placa_ = nullptr;
+    ConfigDisparo ultimo_disparo_;
+    bool          poniendo_ = false;
     bool          modelo_ = false, para_armada_ = false;
     quint32       id_para_ = 0;
     QString       error_para_;
