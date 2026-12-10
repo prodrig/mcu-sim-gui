@@ -507,7 +507,8 @@ QString texto_sistema(const Sistema& s, const QString& carpeta_destino, bool abs
         // otra del mismo nombre antes-; si no, la ruta relativa de siempre
         const QString n = nombre_si_se_encuentra(p.ruta, carpeta, carpetas_globales());
         if (!n.isEmpty()) return n;
-        return QDir(carpeta).relativeFilePath(p.ruta);
+        // Con las carpetas como están en el disco, como las resuelve mcu-sim
+        return ruta_relativa(carpeta, p.ruta);
     };
     auto ilustracion_de = [&](const PlacaSis& p) -> QString {
         if (p.ilustracion.isEmpty() || !absolutas) return p.ilustracion;

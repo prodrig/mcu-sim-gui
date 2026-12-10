@@ -746,7 +746,8 @@ ha cambiado, y todo lo demás —los comentarios, las `<memoria>`, los
 `<jumper>`, las placas escritas dentro— queda igual. Una placa nueva se
 nombra **solo por su nombre** si así se encuentra —junto al sistema o en las
 **carpetas de búsqueda**, sin otra del mismo nombre antes (§3.1)— y si no,
-con su ruta relativa a la carpeta del sistema; una que está en otra unidad de
+con su ruta relativa a la carpeta del sistema (calculada con las carpetas como
+están en el disco, sin enlaces simbólicos, como las resuelve `mcu-sim`); una que está en otra unidad de
 Windows y no se encuentra por su nombre se ofrece copiar junto a él.
 *Archivo ▸ Carpetas de búsqueda…* edita la lista de mcu-sim-build —la misma
 idea y el mismo diálogo que en la ventana, en su configuración

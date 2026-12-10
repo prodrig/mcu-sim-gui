@@ -24,6 +24,7 @@
 #include <QTemporaryDir>
 #include <QUndoStack>
 
+#include "carpetas_busqueda.h"
 #include "biblioteca.h"
 #include "comun.h"
 #include "exporta_placa.h"
@@ -289,7 +290,9 @@ int main(int argc, char** argv)
         f.open(QIODevice::ReadOnly);
         const QString x = QString::fromUtf8(f.readAll());
         comprueba(!QFileInfo::exists(tmp.path() + "/fresadora_editada.svg") &&
-                      x.contains("ilustracion=\"" + QDir(tmp.path()).relativeFilePath(src + "/placas/fresadora_3020.svg") + "\""),
+                      // Relativa con las carpetas como están en el disco (en macOS,
+                      // el temporal está bajo /var, que es /private/var)
+                      x.contains("ilustracion=\"" + mcusim::ruta_relativa(tmp.path(), src + "/placas/fresadora_3020.svg") + "\""),
                   "sin escribir su SVG: la placa nombra el dibujo de siempre");
         comprueba(x.count("<transmision ") == 3 && x.count("<ref ") == 13 && x.contains("<vista3d"),
                   "con sus cadenas, sus 13 <ref> y su vista 3D");
@@ -395,7 +398,7 @@ int main(int argc, char** argv)
     fs.open(QIODevice::ReadOnly);
     const QString ts_ = QString::fromUtf8(fs.readAll());
     fs.close();
-    comprueba(ts_.contains("fichero=\"" + QDir(sdir).relativeFilePath(src + "/placas/servo_sg90.xml") + "\"") &&
+    comprueba(ts_.contains("fichero=\"" + mcusim::ruta_relativa(sdir, src + "/placas/servo_sg90.xml") + "\"") &&
                   ts_.count("<hilo ") == 3 && ts_.count("<acopla ") == 4 && ts_.contains("<ruta ") &&
                   ts_.contains("visible=\"no\""),
               "con sus ficheros relativos, 3 hilos, 4 acoples, la ruta y la línea oculta");
@@ -425,7 +428,7 @@ int main(int argc, char** argv)
     const QString co = QString::fromUtf8(fs.readAll());
     comprueba(co.contains("UNA NUCLEO-F446RE CON UN SERVO") && co.contains("<!-- D2,  PA10 -->") &&
                   co.contains("giro=\"90\"") &&
-                  co.contains("fichero=\"" + QDir(sdir).relativeFilePath(src + "/placas/ky040.xml") + "\""),
+                  co.contains("fichero=\"" + mcusim::ruta_relativa(sdir, src + "/placas/ky040.xml") + "\""),
               "con sus comentarios, el giro y los ficheros relativos a la carpeta nueva");
     // Con placas/ de mcu-sim en las carpetas de búsqueda: por su nombre, sin
     // ruta; mcu-sim lo valida con --buscar, y se reabre igual

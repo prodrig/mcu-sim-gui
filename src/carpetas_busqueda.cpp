@@ -35,7 +35,16 @@ QString busca_placa(const QString& f, const QString& carpeta, const QStringList&
         if (!c.trimmed().isEmpty()) sitios << con_barra(c);
     for (const QString& c : sitios) {
         for (const QString& n : nombres)
-            if (hay(c + n)) return QDir::cleanPath(QFileInfo(c + n).absoluteFilePath());
+            if (hay(c + n)) {
+                // Con «..», desde la carpeta como está en el disco: limpiar la
+                // ruta a mano subiría por otro sitio si hay un enlace (en
+                // macOS, /var es /private/var)
+                if (n.contains(QLatin1String(".."))) {
+                    const QString base = QFileInfo(c.isEmpty() ? QStringLiteral(".") : c).canonicalFilePath();
+                    if (!base.isEmpty()) return QDir::cleanPath(QDir(base).absoluteFilePath(n));
+                }
+                return QDir::cleanPath(QFileInfo(c + n).absoluteFilePath());
+            }
         if (buscadas) *buscadas << (c.isEmpty() ? QStringLiteral(".") : c);
     }
     return QString();

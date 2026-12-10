@@ -618,7 +618,7 @@ bool VentanaBuild::exporta_sistema(const QString& ruta, bool pregunta)
     // Una placa sin ruta relativa posible (otra unidad de Windows): se copia
     // junto al sistema, con su dibujo
     for (PlacaSis& p : x.placas) {
-        if (p.dentro || !QFileInfo(QDir(carpeta).relativeFilePath(p.ruta)).isAbsolute()) continue;
+        if (p.dentro || !QFileInfo(ruta_relativa(carpeta, p.ruta)).isAbsolute()) continue;
         // Si se encuentra por su nombre en las carpetas de búsqueda, va así
         if (!nombre_si_se_encuentra(p.ruta, carpeta, carpetas_globales()).isEmpty()) continue;
         if (pregunta &&
