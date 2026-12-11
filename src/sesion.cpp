@@ -23,6 +23,8 @@ Sesion::Sesion(QObject* padre) : QObject(padre)
         ilus_.clear();
         imagenes_.clear();
         trozos_ = 0;
+        registros_ = 0;
+        huecos_ = 0;
         emit conectado();
     });
     connect(&cx_, &Conexion::mensaje, this, &Sesion::llega);
@@ -201,6 +203,27 @@ void Sesion::llega(quint16 tipo, const QByteArray& cuerpo)
         emit serie(c.pieza, c.t_sim_ns, cuerpo.mid(int(sizeof c)));
         break;
     }
+    case T_CAMBIOS: {
+        CabCambios c{};
+        if (!lee_cambios(cuerpo.constData(), size_t(cuerpo.size()), c, regs_)) {
+            emit problema(tr("un T_CAMBIOS de %1 bytes no mide lo que dice").arg(cuerpo.size()));
+            break;
+        }
+        registros_ += regs_.size();
+        if (c.hueco_hasta_ps > c.hueco_desde_ps) ++huecos_;
+        emit cambios(c.captura, c.t_desde_ps, c.t_hasta_ps, c.hueco_desde_ps, c.hueco_hasta_ps, regs_);
+        break;
+    }
+    case T_DISPARO: {
+        proto::Disparado d{};
+        if (cuerpo.size() != int(sizeof d)) {
+            emit problema(tr("un T_DISPARO de %1 bytes; son %2").arg(cuerpo.size()).arg(sizeof d));
+            break;
+        }
+        std::memcpy(&d, cuerpo.constData(), sizeof d);
+        emit disparo(d.id, d.t_condicion_ps, d.t_parada_ps);
+        break;
+    }
     case T_AVISO: {
         CabAviso c{};
         if (cuerpo.size() < int(sizeof c)) break;
@@ -269,6 +292,24 @@ bool Sesion::paso(quint64 ns)
     return cx_.envia_pod(proto::T_PASO, proto::Paso{ns});
 }
 
+bool Sesion::avanza(quint64 ps, bool hasta)
+{
+    if (estado_ != Estado::Lista && estado_ != Estado::Corriendo) return false;
+    return cx_.envia_pod(proto::T_AVANZA,
+                         proto::Avanza{ps, hasta ? quint32(proto::AV_HASTA) : quint32(proto::AV_DURANTE), 0u});
+}
+
+bool Sesion::para_si(const proto::CabParaSi& c, const QVector<proto::PatronParaSi>& patron)
+{
+    if (estado_ != Estado::Lista && estado_ != Estado::Corriendo) return false;
+    proto::CabParaSi x = c;
+    x.n = quint32(patron.size());
+    QByteArray b(reinterpret_cast<const char*>(&x), int(sizeof x));
+    b.append(reinterpret_cast<const char*>(patron.constData()),
+             int(patron.size() * sizeof(proto::PatronParaSi)));
+    return cx_.envia(proto::T_PARA_SI, b);
+}
+
 bool Sesion::suscribe(quint64 periodo_ns, const QVector<quint16>& ids)
 {
     if (estado_ != Estado::Lista && estado_ != Estado::Corriendo) return false;
@@ -295,6 +336,16 @@ bool Sesion::envia_serie(quint16 pieza, const QByteArray& bytes)
     QByteArray b(reinterpret_cast<const char*>(&c), int(sizeof c));
     b += bytes;
     return cx_.envia(proto::T_SERIE_ENVIA, b);
+}
+
+bool Sesion::captura(quint32 id, const QStringList& sondas, quint32 modo, quint32 max_cambios,
+                     quint64 periodo_ns)
+{
+    if (estado_ != Estado::Lista && estado_ != Estado::Corriendo) return false;
+    proto::CabCaptura c{id, modo, max_cambios, 0u, periodo_ns};
+    QByteArray b(reinterpret_cast<const char*>(&c), int(sizeof c));
+    for (const QString& x : sondas) b += x.trimmed().toUtf8() + '\n';
+    return cx_.envia(proto::T_CAPTURA, b);
 }
 
 bool Sesion::ordena(quint16 pieza, quint16 mando, float valor)

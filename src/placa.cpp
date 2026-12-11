@@ -174,6 +174,7 @@ bool junta_placa(const QByteArray& xml, const QVector<PiezaGui>& catalogo,
     int  actual = -1;                       // la pieza del <componente> abierto
     int  sub = -1;                          // la <placa id> abierta de un sistema
     int  v3d = -1;                          // la <vista3d> abierta
+    bool en_analizador = false;             // dentro del <analizador> (fase G)
     // La placa de un nombre cualificado (`N/CN5` -> `N`)
     auto placa_de = [](const QString& n) {
         const int b = n.indexOf(QLatin1Char('/'));
@@ -196,6 +197,10 @@ bool junta_placa(const QByteArray& xml, const QVector<PiezaGui>& catalogo,
             v3d = -1;
             continue;
         }
+        if (t == QXmlStreamReader::EndElement && r.name() == QLatin1String("analizador")) {
+            en_analizador = false;
+            continue;
+        }
         if (t != QXmlStreamReader::StartElement) continue;
         const QXmlStreamAttributes a = r.attributes();
         if (!raiz && (r.name() == QLatin1String("placa") ||
@@ -210,6 +215,27 @@ bool junta_placa(const QByteArray& xml, const QVector<PiezaGui>& catalogo,
             bool ok = l.size() == 4;
             for (int k = 0; ok && k < 4; ++k) placa.lienzo[k] = l[k].toDouble(&ok);
             placa.lienzo_fijo = ok && placa.lienzo[2] > 0 && placa.lienzo[3] > 0;
+        } else if (r.name() == QLatin1String("analizador")) {
+            // Fase G: las sondas, los decodificadores y el disparo que trae
+            en_analizador = true;
+            placa.analizador.hay = true;
+            if (a.hasAttribute(QLatin1String("completa"))) {
+                placa.analizador.hay_completa = true;
+                placa.analizador.completa = texto(a, "completa") == QLatin1String("si");
+            }
+        } else if (en_analizador && r.name() == QLatin1String("sonda")) {
+            QString sd = texto(a, "ref"), tipo = texto(a, "tipo");
+            const bool umbral = a.hasAttribute(QLatin1String("umbral"));
+            const QString n = umbral ? texto(a, "umbral") : texto(a, "banda");
+            if (tipo.isEmpty() && !n.isEmpty()) tipo = umbral ? QStringLiteral("digital") : QStringLiteral("analogica");
+            if (!tipo.isEmpty()) sd += QLatin1Char(':') + tipo;
+            if (!n.isEmpty()) sd += QLatin1Char(':') + n;
+            placa.analizador.sondas << sd;
+        } else if (en_analizador && r.name() == QLatin1String("decodificador")) {
+            placa.analizador.decodificadores << texto(a, "def");
+        } else if (en_analizador && r.name() == QLatin1String("disparo")) {
+            for (const QXmlStreamAttribute& x : a)
+                placa.analizador.disparo.insert(x.name().toString(), x.value().toString());
         } else if (r.name() == QLatin1String("enlace")) {
             // La tabla de enlaces de la placa abierta, o de la suelta
             EnlaceTabla e{texto(a, "pieza"), texto(a, "elemento"), texto(a, "efecto"),
@@ -257,7 +283,9 @@ bool junta_placa(const QByteArray& xml, const QVector<PiezaGui>& catalogo,
             c.ref      = texto(a, "ref");
             c.filas    = a.value(QLatin1String("filas")).toInt();
             c.columnas = a.value(QLatin1String("columnas")).toInt();
-            c.zigzag   = a.value(QLatin1String("numeracion")) != QLatin1String("filas");
+            c.zigzag   = a.value(QLatin1String("numeracion")) != QLatin1String("filas") &&
+                         a.value(QLatin1String("numeracion")) != QLatin1String("dip");
+            c.dip      = a.value(QLatin1String("numeracion")) == QLatin1String("dip");
             c.acodado  = a.value(QLatin1String("acodado")) == QLatin1String("si");
             bool ok = false;
             const int k = a.value(QLatin1String("acople")).toInt(&ok);
@@ -275,6 +303,10 @@ bool junta_placa(const QByteArray& xml, const QVector<PiezaGui>& catalogo,
             else
                 for (const QString& c : ac.conectores) ac.placas << placa_de(c);
             ac.espejo = a.value(QLatin1String("espejo")) == QLatin1String("si");
+            ac.giro = a.value(QLatin1String("giro")) == QLatin1String("180");
+            ac.primer_pin = texto(a, "primer_pin");
+            ac.grande = texto(a, "grande");
+            ac.ocupados = lista(texto(a, "ocupados"));
             placa.acoples.push_back(ac);
         } else if (r.name() == QLatin1String("ruta")) {
             // Plan §38: una línea en tramos rectos

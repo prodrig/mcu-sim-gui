@@ -163,6 +163,65 @@ void PanelSistema::linea(const QString& ln)
                     n.acoples[k].espejo = v;
                     l_->cambia(n, QStringLiteral("espejo"));
                 });
+                // El giro: una placa vista desde abajo. Es de las DOS PLACAS,
+                // no de un acople: cambia todos los que hay entre ellas
+                const auto pq = placas_del_acople(s.acoples[k]);
+                if (!pq.first.isEmpty()) {
+                    auto* gi = new QCheckBox(QStringLiteral("Girado 180°: %1 o %2 se ve desde abajo")
+                                                 .arg(pq.first, pq.second), cuerpo_);
+                    gi->setObjectName(QStringLiteral("giro"));
+                    gi->setChecked(s.acoples[k].giro);
+                    gi->setToolTip(QStringLiteral("giro=\"180\": la unión entre pines va girada 180 grados. "
+                                                  "Cambia todos los acoples entre %1 y %2, que van con el mismo giro")
+                                       .arg(pq.first, pq.second));
+                    form_->addRow(QString(), gi);
+                    connect(gi, &QCheckBox::toggled, this, [this, pq](bool v) {
+                        Sistema n = l_->sistema();
+                        for (AcopleSis& x : n.acoples)
+                            if (placas_del_acople(x) == pq) x.giro = v;
+                        // Una pila entre las dos no gira: entonces no se puede
+                        const QString e = giro_incoherente(n);
+                        if (!e.isEmpty()) {
+                            emit l_->mensaje(QStringLiteral("no se gira: %1").arg(e));
+                            return;
+                        }
+                        l_->cambia(n, QStringLiteral("giro"));
+                    });
+                }
+                const QString inco = giro_incoherente(s);
+                if (!inco.isEmpty()) {
+                    auto* av = new QLabel(QStringLiteral("<font color=\"#b00\">%1</font>").arg(inco.toHtmlEscaped()),
+                                          cuerpo_);
+                    av->setObjectName(QStringLiteral("giro_incoherente"));
+                    av->setWordWrap(true);
+                    form_->addRow(QString(), av);
+                }
+                // Dos de distinto tamaño: dónde cae el 1 del pequeño
+                const GeomCon* g0 = l_->forma(s.acoples[k].conectores[0]);
+                const GeomCon* g1 = l_->forma(s.acoples[k].conectores[1]);
+                if (!s.acoples[k].primer_pin.isEmpty() || (g0 && g1 && g0->n() != g1->n())) {
+                    auto* pp = new QLineEdit(s.acoples[k].primer_pin, cuerpo_);
+                    pp->setObjectName(QStringLiteral("primer_pin"));
+                    pp->setToolTip(QStringLiteral("primer_pin: el pin del conector grande (número o nombre) "
+                                                  "donde cae el 1 del pequeño"));
+                    form_->addRow(QStringLiteral("Primer pin"), pp);
+                    QString grande;
+                    QStringList toca;
+                    const QString e = l_->ocupados(s.acoples[k], grande, toca);
+                    auto* info = new QLabel(e.isEmpty() ? (grande.isEmpty() ? QString()
+                                                           : QStringLiteral("En %1, del %2 al %3")
+                                                                 .arg(grande, toca.value(0), toca.value(toca.size() - 1)))
+                                                        : QStringLiteral("<font color=\"#b00\">%1</font>").arg(e.toHtmlEscaped()),
+                                            cuerpo_);
+                    info->setWordWrap(true);
+                    form_->addRow(QString(), info);
+                    connect(pp, &QLineEdit::editingFinished, this, [this, k, pp] {
+                        Sistema n = l_->sistema();
+                        if (k >= n.acoples.size() || n.acoples[k].primer_pin == pp->text().trimmed()) return;
+                        n.acoples[k].primer_pin = pp->text().trimmed();
+                        l_->cambia(n, QStringLiteral("primer pin"));
+                    });
+                }
             }
     auto* vis = new QCheckBox(QStringLiteral("Se ve"), cuerpo_);
     vis->setChecked(!s.ocultas.contains(ln));

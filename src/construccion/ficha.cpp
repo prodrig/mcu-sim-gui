@@ -110,6 +110,24 @@ FichaPieza lee_pieza(const QString& ruta, QString* error)
                 } else {
                     f.series.push_back({a(x, "prefijo"), desde});
                 }
+            } else if (n == QLatin1String("referencia")) {
+                RefFicha r;
+                const QString ns = a(x, "nombre");
+                r.serie = ns.contains(QLatin1String("..."));
+                for (const QString& k : ns.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+                    const QString t = k.trimmed();
+                    if (!t.isEmpty() && t != QLatin1String("...") && !t.contains(QLatin1Char(' ')))
+                        r.nombres << t;
+                }
+                r.tipo = a(x, "tipo");
+                r.texto = x.readElementText().simplified();
+                f.referencias.push_back(r);
+            } else if (n == QLatin1String("hijo")) {
+                HijoFicha h;
+                h.nombre = a(x, "nombre");
+                h.cuando = a(x, "cuando");
+                h.texto = x.readElementText().simplified();
+                f.hijos.push_back(h);
             } else if (n == QLatin1String("atributo")) {
                 // «columnas, filas, numeracion, nombres, acodado»: uno por nombre
                 const QString om = a(x, "omision");
@@ -287,8 +305,12 @@ Forma genera_forma(const QString& gen, const FichaPieza& ficha, const QMap<QStri
                                                                  : QStringLiteral("#1a1a1a"));
         for (int k = 1; k <= filas * col; ++k) {
             // zigzag: el 1 y el 2 enfrentados; filas: la primera fila entera
-            const int c = filas == 1 ? k - 1 : por_filas ? (k - 1) % col : (k - 1) / filas;
-            const int r = filas == 1 ? 0 : por_filas ? (k - 1) / col : (k - 1) % filas;
+            // dip: en U, del 1 al N/2 por abajo y vuelta por arriba
+            const bool dip = filas == 2 && at.value(QStringLiteral("numeracion")) == QLatin1String("dip");
+            const int c = dip ? (k <= col ? k - 1 : 2 * col - k)
+                        : filas == 1 ? k - 1 : por_filas ? (k - 1) % col : (k - 1) / filas;
+            const int r = dip ? (k <= col ? 1 : 0)
+                        : filas == 1 ? 0 : por_filas ? (k - 1) / col : (k - 1) % filas;
             const double x = 10 + paso / 2 + c * paso, y = 10 + paso / 2 + r * paso;
             const QString t = pines[k - 1];
             if (k == 1)

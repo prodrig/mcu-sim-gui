@@ -18,9 +18,12 @@
 //     añade en curva (el «ratsnest» de §3.1). Abierta sin tocar, no cambia
 //     nada;
 //   - los comentarios: se conservan el de cabecera y el que haya justo
-//     encima de cada <mcu>, <nodo>, <componente> y del <build> (con las
-//     líneas en blanco de antes). Los demás se pierden al exportar, y se
-//     dicen al abrir.
+//     encima de cada <mcu>, <nodo>, <componente>, <transmision>,
+//     <ilustracion>, <vista3d> y del <build> (con las líneas en blanco de
+//     antes), y los de dentro de la <ilustracion> y la <vista3d>, que van tal
+//     cual. Los demás se pierden al exportar, y se dicen al abrir;
+//   - las <ref>, las <transmision>, la <ilustracion>, la <vista3d> y los
+//     atributos de <placa> se conservan; ilustracion= es el DIBUJO PROPIO.
 // =============================================================================
 #pragma once
 
@@ -55,8 +58,13 @@ struct Abierta {
 };
 
 // Una placa con <build>. Sin <build>, o con un MCU que la biblioteca no
-// tiene, no se abre: `error`
-Abierta abre_placa(const QString& texto, const Catalogo& c);
+// tiene, no se abre: `error`. `carpeta`, la de la placa: con ella, el dibujo
+// propio (ilustracion=) se guarda con su ruta absoluta
+Abierta abre_placa(const QString& texto, const Catalogo& c, const QString& carpeta = QString());
+
+// Pone en el documento los comentarios de `texto` -la cabecera y los de
+// encima de cada elemento- y devuelve los que se pierden
+QStringList pon_comentarios(const QString& texto, Documento& d);
 
 // Lo mismo, solo el documento (vacío si no se puede)
 Documento abre_build(const QString& texto, const Catalogo& c, QString* error = nullptr);

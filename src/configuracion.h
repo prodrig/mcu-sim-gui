@@ -13,6 +13,17 @@
 //   * el host y el puerto donde escucha la ventana, que son una PREFERENCIA:
 //     si el puerto está cogido se usa otro, sin decir nada;
 //   * el ritmo con el que arrancar y el periodo de las instantáneas;
+//   * las SONDAS del analizador lógico (fase C de
+//     doc/analisis_analizador_logico.md de mcu-sim), por placa o sistema, con
+//     la misma clave que las disposiciones: una lista de `--sonda`, en
+//     `analizador.sondas`, y si se captura completa, `analizador.completa`;
+//     y sus DECODIFICADORES (fase F), igual, en `analizador.decodificadores`;
+//     y su DISPARO (fase G), con los atributos de un <disparo>, en
+//     `analizador.disparos`. Sin nada guardado para una placa, vale lo que
+//     trae su <analizador>;
+//   * LAS CARPETAS DE BÚSQUEDA de placas y sistemas (carpetas_busqueda.h), en
+//     orden, en `busqueda.carpetas`: se le pasan a mcu-sim como `--buscar`.
+//     Sin la clave, la carpeta placas/ de mcu-sim si se encuentra;
 //   * y LAS DISPOSICIONES de la ilustración (plan §36): dónde se ha puesto
 //     cada placa, girada y escalada, y el lienzo, por placa o sistema. La
 //     clave dice el sistema y sus placas (`VistaIlustracion::clave_disposicion`);
@@ -57,6 +68,21 @@ struct Configuracion {
     QString    color_recibido = QStringLiteral("#0000ff");
     // Plan §36: clave -> disposición, en `ilustracion.disposiciones`
     QJsonObject disposiciones;
+    // El analizador lógico: clave -> lista de sondas, en `analizador.sondas`
+    QJsonObject sondas;
+    QJsonObject decodificadores;    // clave -> lista de «uart rx=PA2 baud=115200 8N1»...
+    QJsonObject disparos;           // clave -> los atributos del disparo (fase G); {} sin disparo
+    bool        captura_completa = false;
+    // Lo que puede ocupar lo capturado en la ventana, en MB
+    int         analizador_mb = 64;
+    // Las carpetas de búsqueda de placas y sistemas, en el orden en que se
+    // busca; `carpetas_dadas`, si la configuración las dice (aunque sea vacía)
+    QStringList carpetas_busqueda;
+    bool        carpetas_dadas = false;
+    // Las de verdad: las dichas, absolutas; sin decir, las de omisión
+    QStringList carpetas_absolutas() const;
+    // «--buscar C1 --buscar C2…», para mcu-sim
+    QStringList argumentos_busqueda() const;
 
     // Lee `ruta`. Si no existe, la configuración por omisión con esa ruta —para
     // guardarla ahí— y true; false solo si existe y no se puede leer.

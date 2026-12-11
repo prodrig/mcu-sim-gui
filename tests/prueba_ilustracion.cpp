@@ -53,6 +53,9 @@
 //       generado, su vidrio. Y los TROZOS: la ventana dice imagen_parcial=1 en
 //       T_VERSION y pega cada T_IMAGEN_RECT en la última imagen; uno que se
 //       sale, o sin la entera antes, se ignora y se dice.
+//   I11b (plan §54) un acople de distinto tamaño: primer_pin, grande y
+//       ocupados de T_PLACA; la línea sale de los pines que toca, y el
+//       dibujo generado de un conector dip, en U
 //   I12 (plan §29) el mando de un encoder: el efecto `giro` -el anillo gira
 //       con la posición, sobre su centro, una vuelta cada max - min + 1-; sin
 //       numérico que lo mueva se dice y se queda sin efecto; y con el
@@ -125,6 +128,12 @@
 //   I25 UN LED RGB: los canales de color de una pieza se MEZCLAN en un solo
 //       halo -rojo y verde, amarillo; los tres, blanco-; el panel pinta cada
 //       0/1 de su color, y el dibujo generado le da un encapsulado claro.
+//   I29 (fase L3 de analisis_logica_7400.md de mcu-sim) LOS NIVELES: cada
+//       observable de unidad `nivel` colorea el elemento <pieza>.<observable>
+//       del dibujo -verde 1, azul 0, rojo X, gris Z, ámbar ≈- y escribe su
+//       valor encima de un hilo o dentro de una casilla, sin etiqueta debajo;
+//       lo que no vale en un id se cambia (QH' es QHp); y la pestaña lleva la
+//       leyenda solo si hay niveles.
 // =============================================================================
 #include <QApplication>
 #include <QGraphicsEllipseItem>
@@ -1461,6 +1470,54 @@ int main(int argc, char** argv)
         comprueba(vp->lineas()[0].item->isVisible() && vp->lineas()[1].item->isVisible() &&
                       !vp->lineas()[2].item->isVisible(),
                   "el de L1, sus dos acoples, y no el hilo, que no es suyo");
+    }
+
+    // -------------------------------------------------------------------------
+    std::printf("I11b Un acople de distinto tamano: la linea sale de los pines que toca\n");
+    {
+        // mcu-sim (doc/analisis_acople_compatible.md): un J5 de 4 en el CN5
+        // de 10, desde su pin 3; manda el grande y los pines que toca
+        QByteArray sx(SISTEMA_XML);
+        sx.replace("<placa id=\"N\" nombre=\"nucleo-f446re\" fichero=\"nucleo_f446re.xml\"/>",
+                   "<placa id=\"N\" nombre=\"nucleo-f446re\" fichero=\"nucleo_f446re.xml\">\n"
+                   "    <conector ref=\"N/CN5\" filas=\"1\" columnas=\"10\" numeracion=\"zigzag\" acople=\"0\"/>\n"
+                   "  </placa>");
+        sx.replace("<placa id=\"S\" nombre=\"shield-leds\" fichero=\"shield_leds.xml\"/>",
+                   "<placa id=\"S\" nombre=\"shield-leds\" fichero=\"shield_leds.xml\">\n"
+                   "    <conector ref=\"S/J5\" filas=\"2\" columnas=\"2\" numeracion=\"dip\" acople=\"0\"/>\n"
+                   "  </placa>");
+        sx.replace("<acopla a=\"N/CN5\" b=\"S/J5\"/>",
+                   "<acopla a=\"N/CN5\" b=\"S/J5\" primer_pin=\"3\" grande=\"N/CN5\" ocupados=\"3 4 5 6\"/>");
+        const PlacaGui s = placa_de(sx.constData(), CATALOGO_SISTEMA_XML);
+        comprueba(s.acoples.size() == 1 && s.acoples[0].primer_pin == "3" && s.acoples[0].grande == "N/CN5" &&
+                      s.acoples[0].ocupados == QStringList({"3", "4", "5", "6"}) &&
+                      s.placas.size() == 2 && s.placas[1].conectores.size() == 1 &&
+                      s.placas[1].conectores[0].dip && !s.placas[1].conectores[0].zigzag,
+                  "T_PLACA: primer_pin, el grande y los pines que toca; y numeracion=\"dip\"");
+        VistaIlustracion il(s);
+        il.resize(900, 500);
+        il.show();
+        espera([] { return false; }, 50);
+        VistaPlaca* v = il.vista("N");
+        if (!v) return resultado();
+        comprueba(v->lineas().size() >= 1 && !v->lineas()[0].hilo &&
+                      v->lineas()[0].item->toolTip() ==
+                          QString::fromUtf8("N/CN5 ⇄ S/J5, desde el pin 3 de N/CN5"),
+                  "la linea del acople lo dice en su ayuda: desde el pin 3 de N/CN5");
+        QRectF u;
+        for (const char* q : {"N/CN5.3", "N/CN5.4", "N/CN5.5", "N/CN5.6"})
+            u = u.isNull() ? v->caja_de(q) : u.united(v->caja_de(q));
+        const QRectF cn5 = v->caja_de("N/CN5");
+        const VistaPlaca::Linea& l0 = v->lineas()[0];
+        comprueba(!u.isNull() && u.right() < cn5.right() - 1 &&
+                      std::abs(l0.pa.x() - u.right()) < 0.01 && std::abs(l0.pa.y() - u.center().y()) < 0.01,
+                  "y sale del lado de los pines 3 a 6 de CN5, no del conector entero");
+        // El dibujo generado del J5, en U: el 1 abajo a la izquierda y el 4 encima
+        const QRectF p1 = v->caja_de("S/J5.1"), p2 = v->caja_de("S/J5.2"), p4 = v->caja_de("S/J5.4");
+        comprueba(!p1.isNull() && std::abs(p4.center().x() - p1.center().x()) < 0.01 &&
+                      p4.center().y() < p1.center().y() && p2.center().x() > p1.center().x() &&
+                      std::abs(p2.center().y() - p1.center().y()) < 0.01,
+                  "el dibujo generado de un conector dip, en U: el 2 al lado del 1 y el 4 encima del 1");
     }
 
     // -------------------------------------------------------------------------
@@ -3369,6 +3426,191 @@ int main(int argc, char** argv)
                       std::abs(im->sceneBoundingRect().top() - (antes.top() - 15)) < 0.01 &&
                       std::abs(im->sceneBoundingRect().left() - antes.left()) < 0.01,
                   "mesa = 10 mm: el elemento sube 15 y la imagen con el, encima");
+    }
+
+    // -------------------------------------------------------------------------
+    // I29: los niveles de un chip lógico (fase L3 de analisis_logica_7400.md)
+    // -------------------------------------------------------------------------
+    std::printf("I29 Los niveles: cada hilo de un chip logico, con el suyo\n");
+    {
+        const char* PLACA_U =
+            "<placa nombre=\"chip\">\n"
+            "  <componente tipo=\"Logica\" id=\"U1\" ref=\"74HC00\"><pin nombre=\"VCC\" nodo=\"PA0\"/></componente>\n"
+            "</placa>\n";
+        const char* CAT_U =
+            "<catalogo>\n"
+            "  <pieza idx=\"0\" id=\"U1\" tipo=\"Logica\">\n"
+            "    <observable idx=\"0\" id_obs=\"0\" nombre=\"1A\" unidad=\"nivel\" min=\"0\" max=\"4\" interesante=\"si\"/>\n"
+            "    <observable idx=\"1\" id_obs=\"1\" nombre=\"1Y\" unidad=\"nivel\" min=\"0\" max=\"4\" interesante=\"si\"/>\n"
+            "    <observable idx=\"2\" id_obs=\"2\" nombre=\"SR0\" unidad=\"nivel\" min=\"0\" max=\"4\" interesante=\"si\"/>\n"
+            "    <observable idx=\"3\" id_obs=\"3\" nombre=\"QH'\" unidad=\"nivel\" min=\"0\" max=\"4\" interesante=\"si\"/>\n"
+            "    <observable idx=\"4\" id_obs=\"4\" nombre=\"VCC\" unidad=\"V\" min=\"0\" max=\"7\" interesante=\"si\"/>\n"
+            "  </pieza>\n"
+            "</catalogo>\n";
+        // 1A, un hilo; SR0, una casilla; QH', un hilo con el id cambiado; 1Y
+        // no está en el dibujo
+        const char* DIBUJO_U =
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\">\n"
+            "  <rect x=\"0\" y=\"0\" width=\"200\" height=\"100\" fill=\"#ffffff\"/>\n"
+            "  <rect id=\"U1\" x=\"10\" y=\"10\" width=\"180\" height=\"80\" fill=\"none\" stroke=\"#555555\"/>\n"
+            "  <rect id=\"U1.1A\" x=\"20\" y=\"48\" width=\"60\" height=\"4\" fill=\"#8a96a3\"/>\n"
+            "  <rect id=\"U1.SR0\" x=\"120\" y=\"35\" width=\"30\" height=\"30\" fill=\"#dddddd\"/>\n"
+            "  <rect id=\"U1.QHp\" x=\"20\" y=\"80\" width=\"60\" height=\"3\" fill=\"#8a96a3\"/>\n"
+            "</svg>\n";
+        comprueba(VistaPlaca::id_de_nivel("U1", "QH'") == "U1.QHp" && VistaPlaca::id_de_nivel("U1", "1A") == "U1.1A",
+                  "el id de un nivel: U1.1A, y lo que no vale en un id, cambiado: U1.QHp");
+        comprueba(VistaPlaca::texto_de_nivel(0) == "0" && VistaPlaca::texto_de_nivel(1) == "1" &&
+                      VistaPlaca::texto_de_nivel(2) == "X" && VistaPlaca::texto_de_nivel(3) == "Z" &&
+                      VistaPlaca::texto_de_nivel(4) == QString(QChar(0x2248)),
+                  "0, 1, X, Z y ≈");
+        const PlacaGui p = placa_de(PLACA_U, CAT_U);
+        QString e;
+        std::unique_ptr<VistaPlaca> v(VistaPlaca::crea(p, QString(), DIBUJO_U, p.tabla_de(QString()), e));
+        comprueba(v != nullptr, "la vista se construye " + e.toStdString());
+        if (!v) return resultado();
+        v->resize(800, 400);
+        v->show();
+        espera([] { return false; }, 50);
+        comprueba(v->niveles() == 3 && v->marca_nivel(0) && v->marca_nivel(2) && v->marca_nivel(3) &&
+                      !v->marca_nivel(1),
+                  "tres niveles en el dibujo: 1A, SR0 y QH'; 1Y no tiene elemento");
+        comprueba(!v->etiqueta(0) && !v->etiqueta(2) && v->etiqueta(4),
+                  "los niveles no llevan etiqueta debajo; VCC, si");
+        comprueba(!v->marca_nivel(0)->isVisible() && !v->texto_nivel(0)->isVisible(),
+                  "sin muestra, nada encima");
+        const QVector<quint16> obs = v->observados();
+        comprueba(obs.contains(0) && obs.contains(2) && obs.contains(3), "y se suscriben");
+        v->pon_valor(0, 1.f);
+        v->pon_valor(2, 0.f);
+        v->pon_valor(3, 2.f);
+        espera([] { return false; }, 20);
+        QGraphicsSimpleTextItem* t1 = v->texto_nivel(0);
+        QGraphicsSimpleTextItem* t2 = v->texto_nivel(2);
+        const QRectF hilo(20, 48, 60, 4), casilla(120, 35, 30, 30);
+        const QRectF r1 = t1->mapRectToParent(t1->boundingRect());
+        const QRectF r2 = t2->mapRectToParent(t2->boundingRect());
+        comprueba(t1->text() == "1" && t1->isVisible() && r1.bottom() <= hilo.top() + 0.5 &&
+                      std::abs(r1.center().x() - hilo.center().x()) < 1,
+                  "1A a 1: «1» encima del hilo, centrado");
+        comprueba(t2->text() == "0" && casilla.contains(r2), "SR0 a 0: «0» dentro de su casilla");
+        comprueba(v->texto_nivel(3)->text() == "X", "QH' a X");
+        const QImage img = v->imagen(800);
+        comprueba(parecido(en(img, *v, 50, 50), VistaPlaca::color_de_nivel(1).rgb(), 30),
+                  "el hilo 1A, verde: " + hex(en(img, *v, 50, 50)).toStdString());
+        comprueba(parecido(en(img, *v, 123, 38), VistaPlaca::color_de_nivel(0).rgb(), 30),
+                  "la casilla SR0, azul: " + hex(en(img, *v, 123, 38)).toStdString());
+        comprueba(parecido(en(img, *v, 50, 81.5), VistaPlaca::color_de_nivel(2).rgb(), 30),
+                  "el hilo QH', rojo: " + hex(en(img, *v, 50, 81.5)).toStdString());
+        v->pon_valor(0, 4.f);
+        v->pon_valor(2, 3.f);
+        comprueba(t1->text() == QString(QChar(0x2248)) &&
+                      v->marca_nivel(0)->brush().color() == VistaPlaca::color_de_nivel(4) &&
+                      t2->text() == "Z" && v->marca_nivel(2)->brush().color() == VistaPlaca::color_de_nivel(3),
+                  "conmutando, ≈ en ámbar; suelto, Z en gris");
+
+        // La leyenda de la pestaña, solo con niveles
+        VistaIlustracion il(p);
+        QString e2;
+        QLabel* ley = il.findChild<QLabel*>("leyenda_niveles");
+        comprueba(ley && ley->isHidden(), "la pestaña, con el dibujo generado: sin leyenda");
+        comprueba(il.pon_dibujo(QString(), DIBUJO_U, p.tabla_de(QString()), e2) && ley && !ley->isHidden() &&
+                      ley->text().contains(VistaPlaca::color_de_nivel(1).name()),
+                  "con hilos de nivel en el dibujo: la leyenda de los colores " + e2.toStdString());
+    }
+
+    // -------------------------------------------------------------------------
+    std::printf("I30 El boton derecho elige y quita sondas del analizador\n");
+    {
+        // La placa de los mandos, con la patilla anodo del LED dibujada aparte
+        const char* DIBUJO_SONDAS =
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 25\">\n"
+            "  <rect x=\"0\" y=\"0\" width=\"100\" height=\"25\" fill=\"#dddddd\"/>\n"
+            "  <rect id=\"B1\"  x=\"5\"  y=\"5\" width=\"12\" height=\"12\" fill=\"#3050c0\"/>\n"
+            "  <rect id=\"SW\"  x=\"25\" y=\"5\" width=\"12\" height=\"12\" fill=\"#30a030\"/>\n"
+            "  <circle id=\"LD\" cx=\"90\" cy=\"11\" r=\"5\" fill=\"#ff0000\"/>\n"
+            "  <rect id=\"LD.anodo\" x=\"60\" y=\"18\" width=\"4\" height=\"4\" fill=\"#c0c0c0\"/>\n"
+            "</svg>\n";
+        const PlacaGui p = placa_de(PLACA_MANDOS, CATALOGO_MANDOS);
+        VistaIlustracion il(p);
+        QString e;
+        comprueba(il.pon_dibujo(QString(), DIBUJO_SONDAS, p.tabla_de(QString()), e), "el dibujo " + e.toStdString());
+        VistaPlaca* v = il.vista(QString());
+        if (!v) return resultado();
+        il.resize(900, 300);
+        il.show();
+        espera([] { return false; }, 50);
+        QStringList elegidas;
+        QObject::connect(&il, &VistaIlustracion::alterna_sonda, [&](const QString& t, bool si) {
+            if (si) elegidas << t;
+            else elegidas.removeAll(t);
+        });
+        const QPoint ld = v->donde(4), b1 = v->donde(0);
+        const QPoint pin = v->mapFromScene(v->caja_de(QStringLiteral("LD.anodo")).center());
+        const QPoint nada = v->mapFromScene(v->caja_de(QStringLiteral("SW")).bottomRight() +
+                                            QPointF(4, 4));
+        comprueba(v->sondas_en(ld) == QStringList{"LD.encendido"} &&
+                      v->sondas_en(b1) == QStringList{"B1.pulsado"} &&
+                      v->sondas_en(pin) == QStringList{"PA4"} && v->sondas_en(nada).isEmpty(),
+                  "en cada punto, sus sondas: lo que deja ver LD, lo de B1, el nodo PA4 de la "
+                  "patilla anodo dibujada, y nada en el fondo");
+        auto abre = [&](const QPoint& q) {
+            QContextMenuEvent ce(QContextMenuEvent::Mouse, q, v->viewport()->mapToGlobal(q));
+            QCoreApplication::sendEvent(v->viewport(), &ce);
+            return v->menu_abierto();
+        };
+        auto accion = [](QMenu* m, const QString& t) -> QAction* {
+            for (QAction* a : m ? m->actions() : QList<QAction*>())
+                if (a->objectName() == "sonda:" + t) return a;
+            return nullptr;
+        };
+        auto pulsa = [](QMenu* m, QAction* a) {
+            const QPoint c = m->actionGeometry(a).center();
+            QMouseEvent pr(QEvent::MouseButtonPress, QPointF(c), QPointF(m->mapToGlobal(c)), Qt::LeftButton,
+                           Qt::LeftButton, Qt::NoModifier);
+            QMouseEvent su(QEvent::MouseButtonRelease, QPointF(c), QPointF(m->mapToGlobal(c)),
+                           Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(m, &pr);
+            QCoreApplication::sendEvent(m, &su);
+        };
+        QMenu* m = abre(ld);
+        QAction* a = accion(m, "LD.encendido");
+        comprueba(m && m->objectName() == "menu:sondas" && a && a->isCheckable() && !a->isChecked(),
+                  "con el boton derecho sobre el LED, sin mandos: un menu con su sonda, sin tick");
+        espera([] { return false; }, 30);
+        if (m && a) pulsa(m, a);
+        comprueba(a && a->isChecked() && elegidas == QStringList{"LD.encendido"} && v->menu_abierto() == m &&
+                      m->isVisible(),
+                  "un clic la elige: el tick a su izquierda, y el menu sigue abierto para verlo");
+        if (m && a) pulsa(m, a);
+        comprueba(a && !a->isChecked() && elegidas.isEmpty() && m->isVisible(),
+                  "otro clic la quita: sin tick");
+        if (m && a) pulsa(m, a);
+        if (m) m->close();
+        QMenu* m2 = abre(ld);
+        QAction* a2 = accion(m2, "LD.encendido");
+        comprueba(a2 && a2->isChecked(), "elegida, al volver a abrir el menu sigue con su tick");
+        if (m2) m2->close();
+        QMenu* m3 = abre(b1);
+        bool mandos = false;
+        for (QAction* x : m3 ? m3->actions() : QList<QAction*>()) mandos = mandos || x->objectName() == "mando:0:0";
+        comprueba(m3 && m3->objectName() == "menu:0" && mandos && accion(m3, "B1.pulsado") &&
+                      !accion(m3, "B1.pulsado")->isChecked(),
+                  "sobre el boton: sus mandos, y detras su sonda");
+        if (m3 && qEnvironmentVariableIsSet("MCU_SIM_GUI_CAPTURAS")) {
+            // Con MCU_SIM_GUI_CAPTURAS=dir, el menu con una sonda elegida, en un PNG
+            pulsa(m3, accion(m3, "B1.pulsado"));
+            m3->grab().save(qEnvironmentVariable("MCU_SIM_GUI_CAPTURAS") + "/menu_sondas.png");
+            pulsa(m3, accion(m3, "B1.pulsado"));
+        }
+        if (m3) m3->close();
+        il.pon_sondas({"PA4"});
+        QMenu* m4 = abre(pin);
+        comprueba(accion(m4, "PA4") && accion(m4, "PA4")->isChecked() && v->sondas() == QStringList{"PA4"},
+                  "las elegidas las dice la ventana: PA4, con su tick sobre la patilla");
+        if (m4) m4->close();
+        QContextMenuEvent ce(QContextMenuEvent::Mouse, nada, v->viewport()->mapToGlobal(nada));
+        QCoreApplication::sendEvent(v->viewport(), &ce);
+        comprueba(!v->menu_abierto() || !v->menu_abierto()->isVisible(), "en el fondo, ningun menu");
     }
 
     return resultado();

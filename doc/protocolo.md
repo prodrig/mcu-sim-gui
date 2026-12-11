@@ -173,6 +173,9 @@ Y lo que se ha añadido **sin subir la versión**, porque una ventana o un
 | :--- | :--- |
 | 2026-10-31 | `T_IMAGEN_RECT`, los trozos de una imagen, solo para una GUI que dice `imagen_parcial=1` en `T_VERSION` (§4.1) |
 | 2026-11-03 | `<vista3d>` en `T_PLACA`, la forma en 3D de una placa, y la imagen `alturas` de una `Pieza` (abajo) |
+| 2026-12-08 | `T_CAPTURA` y `T_CAMBIOS`, las sondas del analizador lógico: cada cambio con su instante (§4.1 y §4.2). Un `mcu-sim` anterior salta el `T_CAPTURA` y no manda nunca `T_CAMBIOS` |
+| 2026-12-08 | (fase B2, el mismo día) los tramos de `T_CAMBIOS`: la clase pasa a 3 bits —`sonda·8 + clase`— para la RECTA y la EXPONENCIAL. No hubo un `mcu-sim` publicado con la de 2 bits |
+| 2026-12-08 | (fase E del analizador) `T_AVANZA`, `T_PARA_SI` y `T_DISPARO`: avanzar un tiempo o hasta un instante con cualquier ritmo, y parar la simulación donde las sondas cumplen algo (§4.1 y §4.2). Un `mcu-sim` anterior los salta: no avanza ni se para, y no manda nunca `T_DISPARO` |
 
 Las dos se hablan: una ventana de la 2 con un `mcu-sim` de la 1 elige la 1, y
 un `mcu-sim` de la 2 con una ventana de la 1 le manda un sistema con la raíz
@@ -230,9 +233,11 @@ placas unen:
 | :--- | :--- | :--- |
 | `<placa id>` | `piezas` | Cuántas piezas lleva la placa |
 | `<placa>/<mcu>` | `ref`, `tipo` | Sus chips. No son los `<mcu id>` del sistema, que siguen fuera |
-| `<placa>/<conector>` | `ref`, `filas`, `columnas`, `numeracion` | Sus conectores y su forma |
+| `<placa>/<conector>` | `ref`, `filas`, `columnas`, `numeracion` | Sus conectores y su forma. `numeracion` es `zigzag`, `filas` o `dip` (en U, como un DIP o su zócalo: del 1 al N/2 por abajo y vuelta por arriba) |
 | | `acople` | El `n` del acople en que está; sin él, al aire |
 | `<acopla>` | `n`, `conectores`, `placas` | El acople: sus conectores **en orden** y la placa de cada uno. Con más de dos es una **pila** (PC/104): el pin *k* es el mismo en todas. Con dos, lleva además `a=` y `b=`, como en la primera versión de los sistemas |
+| | `giro` | `180` si una de las dos placas se ve desde abajo y la unión entre pines va girada 180 grados; sin él, las dos se ven desde arriba. `mcu-sim` ya ha mirado que todos los acoples entre las mismas dos placas lleven el mismo |
+| | `primer_pin`, `grande`, `ocupados` | Solo en uno de **dos conectores de distinto tamaño** (un DIP14 en un zócalo de 20; `doc/analisis_acople_compatible.md` de `mcu-sim`): el pin del grande donde cae el 1 del pequeño, como lo escribió el sistema; el grande; y los pines del grande que toca el pequeño, por su nombre y en orden. La línea del acople engancha a esos pines y no a todo el conector. Una ventana que no los conoce los ignora |
 | `<hilo>` | `placas` | Las dos placas que une | **A una ventana de la versión 1** le llega lo
 mismo con la raíz `<placa nombre="...">` y sin las `<placa id>`, `<acopla>` e
 `<hilo>`: la pinta, sin agrupar. Una placa suelta se manda igual en las dos.
@@ -555,6 +560,74 @@ a igual instante, primero el eco.
 
 **`T_FIN`** — motivo y código de salida. Después de mandarlo el modelo cierra.
 
+**`T_CAMBIOS`** (`0x0018`, añadido el 2026-12-08 sin subir la versión: no llega
+nunca sin un `T_CAPTURA` que lo pida) — **cada cambio** de las sondas de
+`T_CAPTURA` (§4.2), con su instante exacto: el analizador lógico, fase B de
+`doc/analisis_analizador_logico.md` de `mcu-sim`. `CabCambios` (40 bytes) y
+detrás `n` registros en orden de tiempo:
+
+| Campo | Qué |
+| :--- | :--- |
+| `varint dt` | picosegundos desde el registro anterior; el primero, desde `t_desde_ps` |
+| `varint sonda·8 + clase` | la sonda k es la línea k de `T_CAPTURA`; la clase, abajo |
+| `float`… | lo que lleve la clase |
+
+| Clase | Qué | Detrás |
+| :--- | :--- | :--- |
+| 0, 1 | una digital a 0 o a 1 | nada |
+| 2 | Z: el nodo flota | nada |
+| 3 | ESCALÓN: una analógica que vale esto hasta su registro siguiente | `float` valor |
+| 4 | RECTA (fase B2): se ha llegado aquí en línea recta desde el **punto** del registro anterior de la sonda —su instante y su valor en él— | `float` valor aquí |
+| 5 | EXPONENCIAL (fase B2): desde aquí, `v = v_inf + (v0 − v_inf)·e^(−(t − aquí)/τ)`, hasta el registro siguiente de la sonda | `float` v0, `float` v_inf, `float` τ en segundos |
+| 6, 7 | sin usar: un `T_CAMBIOS` con una es un error | |
+
+(`varint`: LEB128 sin signo, 7 bits por byte, el bajo primero.) Un flanco
+digital son unos 3 bytes. Las reglas:
+
+* el **primero** de una captura trae un registro por sonda, en el instante en
+  que empieza: los valores de partida;
+* cada uno **cubre** `[t_desde_ps, t_hasta_ps]` y el siguiente empieza donde
+  acabó: entre medias ninguna sonda ha cambiado. **A igual instante vale el
+  último** —los deltas de SystemC no llegan—;
+* **lo que no cambia no se manda**: una digital que vuelve a dar lo mismo, o
+  una analógica que se mueve menos que su **banda muerta** (1 mV en un nodo, la
+  milésima de la escala en un observable, si `T_CAPTURA` no dice otra);
+* **los tramos** (fase B2): una analógica de **nodo** va a escalones. Una de
+  **observable** cuya pieza sabe su ley —la carga de un condensador— manda la
+  ley, una EXPONENCIAL, en el instante en que empieza, y otra cuando la curva
+  se aparta más que su banda muerta: no una por muestra. Una de observable sin
+  ley se manda en RECTAS: las muestras se juntan en tramos que no se apartan
+  de ninguna más que su banda muerta, y el tramo abierto se cierra en cada
+  `T_CAMBIOS`. Con banda 0, a escalones, cada cambio;
+* `captura` es el `id` del `T_CAPTURA`: la ventana sabe de cuál es cada uno;
+* un **hueco** —`hueco_hasta_ps > hueco_desde_ps`— dice que en ese trozo se
+  tiró lo que pasó (abajo), y en `hueco_hasta_ps` viene un registro por sonda
+  con su valor de entonces.
+
+Los cambios esperan en la cola de la captura y salen en cada vuelta del enlace
+(cada 100 µs simulados), a trozos de 64 kB como mucho, detrás de las
+instantáneas. **Si la ventana no lee**, lo dice el modo del `T_CAPTURA`:
+
+* **`CAP_HUECOS`** (el de omisión): la cola no pasa de `max_cambios`
+  registros (262 144 por omisión). Lo que llega con ella llena **se tira**, y la
+  simulación no espera; cuando la cola baja a la mitad, el hueco;
+* **`CAP_COMPLETA`**: no se tira nada. El enlace **no cede el hilo** —la
+  simulación no avanza— mientras la captura tenga algo o la salida pase de sus
+  256 kB; entre tanto atiende `T_PING`, `T_PARA`, `T_PAUSA` y otro
+  `T_CAPTURA`, como en la pausa. El modelo va al paso de la ventana.
+
+La ventana lo lee con `lee_cambios()` de `src/proto_io.h` —el mismo código que
+lo escribe, `pon_cambio()`— y `Sesion` lo entrega en `cambios()`.
+
+**`T_DISPARO`** (`0x0019`, añadido el 2026-12-08 sin subir la versión: no
+llega nunca sin un `T_PARA_SI` que lo pida) — `Disparado` (24 bytes: el `id`
+del `T_PARA_SI`, `t_condicion_ps` y `t_parada_ps`). La simulación se ha puesto
+en pausa porque se cumplió la condición de `T_PARA_SI` (§4.2): en
+`t_condicion_ps` se cumplió, y en `t_parada_ps` —su retardo después, o en
+cuanto se vio si ya había pasado— se paró. Va detrás de los `T_CAMBIOS` hasta
+la pausa y delante del `T_ESTADO` con `F_PAUSADA`. `Sesion` lo entrega en
+`disparo()`.
+
 ### 4.2 De la pantalla al modelo
 
 Las atiende el **enlace** (`parts/enlace_gui.h` en `mcu-sim`), un `SC_THREAD`
@@ -631,6 +704,54 @@ lo verá el paso siguiente. Pararse no cambia el orden de nada: en
 `make gui-control`, lo simulado a pasos sale idéntico a lo simulado de un
 tirón.
 
+**`T_AVANZA`** (`0x800B`, añadido el 2026-12-08 sin subir la versión: la fase
+E del analizador) — `Avanza` (16 bytes: `ps`, `modo` y relleno). Lo mismo que
+`T_PASO`, en picosegundos y **con cualquier ritmo**, en pausa o en marcha: con
+`AV_DURANTE`, avanza `ps` desde ahora —o desde el final del avance en curso— y
+se pone en pausa **exactamente** allí; con `AV_HASTA`, hasta el instante
+absoluto `ps`. Uno hasta un instante que ya ha pasado deja la simulación en
+pausa donde está, con un `T_AVISO`; uno que no mide 16 bytes o con otro modo,
+un `T_AVISO`, y se ignora. `T_PAUSA` lo cancela. **Antes de `T_ARRANCA`** se
+guarda el último, y vale desde t = 0. La ventana lo usa en «Paso» cuando el
+ritmo no es a demanda.
+
+**`T_PARA_SI`** (`0x800C`, añadido el 2026-12-08 sin subir la versión) —
+`CabParaSi` (32 bytes: `id`, `tipo`, `sentido`, `sonda`, `nivel`, `n` y
+`retardo_ps`) y detrás `n` × `PatronParaSi` (`sonda`, `valor`). **Parar la
+simulación donde las sondas cumplen algo**, como el disparo de la pestaña
+«Analizador», sobre las sondas de la captura en curso por su número —el de su
+línea en `T_CAPTURA`—:
+
+| `tipo` | Qué | Con |
+| :--- | :--- | :--- |
+| `PS_FLANCO` (1) | la `sonda` sube (`PS_SUBE`), baja (`PS_BAJA`) o cualquiera (`PS_AMBOS`): una digital, de 0 a 1 o de 1 a 0; una analógica, cruzando `nivel` | `sonda`, `sentido`, `nivel` |
+| `PS_NIVEL` (2) | la `sonda` está por encima (`PS_SUBE`) o por debajo (`PS_BAJA`) de `nivel` —una digital, a 1 o a 0—; si ya lo está al armarla, ahora | `sonda`, `sentido`, `nivel` |
+| `PS_PATRON` (3) | las `n` digitales del patrón, cada una a su `valor` (0 o 1), cuando empieza a cumplirse | el patrón |
+| `PS_NADA` (0) | desarma la que hubiera | |
+
+Las reglas:
+
+* el modelo se pone en **pausa** `retardo_ps` después del instante en que se
+  cumple —en ese mismo picosegundo, si es 0— y lo dice con `T_DISPARO` (§4.1) y
+  un `T_ESTADO` `F_PAUSADA`. Se sigue con `T_SIGUE` o con `T_AVANZA`;
+* el instante es el de verdad, no el de lo comprimido de `T_CAMBIOS`: el del
+  cambio en un nodo; en un observable, el que hay entre dos muestras —el de
+  su ley si la tiene (el cruce de una exponencial, al picosegundo), o en
+  recta—. Si con el retardo ya ha pasado cuando se ve, se para entonces;
+* es **de un disparo**: para otro, otro `T_PARA_SI`. Otro `T_PARA_SI` la
+  reemplaza; un **`T_CAPTURA` nuevo la desarma** —las sondas son otras—, con un
+  `T_AVISO`;
+* si no vale —sin captura, una sonda que no está, un sentido o un tipo que no
+  existen, un patrón con una analógica o con un valor que no es 0 ni 1, un
+  cuerpo que no mide lo que dice—, un `T_AVISO` dice por qué y no se arma
+  nada. Si vale, un `T_AVISO` de `N_INFO` («T_PARA_SI 7: flanco»);
+* **antes de `T_ARRANCA`** se guarda el último, y se arma con la captura
+  inicial: puede parar en el primer picosegundo.
+
+La ventana lo manda con «Parar la simulación» en la pestaña «Analizador», cada
+vez que el disparo se arma. Se prueba en `make gui-disparo` de `mcu-sim`
+(`verif/gui/disparo.py`) y en `prueba_analizador` A8 de esta ventana.
+
 **`T_PARA`** es un final ordenado: el modelo llama a `sc_stop()` —desde la pausa
 también—, da su resumen de siempre por la consola y manda lo que tenga
 pendiente, un `T_ESTADO` `F_TERMINADA` y `T_FIN` con motivo `M_PARA` y código 0.
@@ -649,6 +770,30 @@ omisión) se tira, y un `T_AVISO` lo dice; también uno a una pieza que no es un
 puente en memoria, sin cabecera o que no mide lo que dice. **Antes de
 `T_ARRANCA` no vale**: el saludo lo salta, como lo que no conoce. La ventana
 solo deja mandar con la simulación en marcha.
+
+**`T_CAPTURA`** (`0x800A`, añadido el 2026-12-08 sin subir la versión) — qué
+sondas grabar con cada cambio, para `T_CAMBIOS` (§4.1). `CabCaptura` (24 bytes:
+`id`, que vuelve en cada `T_CAMBIOS`; `modo`, `CAP_HUECOS` o `CAP_COMPLETA`;
+`max_cambios`, 0 = 262 144; y `periodo_ns`, cada cuánto se miran las sondas de
+observable, 0 = 1 µs) y detrás **texto UTF-8, una sonda por línea**, con la
+sintaxis de la `--sonda` de `mcu-sim`:
+
+    REF[:digital|analogica[:umbral|banda]]
+
+REF es un nodo (`PA5`, `N/u0.PA5`, `S/J5.3`) o lo que deja ver una pieza
+(`LD1.encendido`, `C1.tension`). Un nodo es digital por omisión, con 1,65 V de
+umbral; un observable, digital si su escala es de 0 a 1. El tercer campo es el
+umbral de una digital o la banda muerta de una analógica. Las reglas:
+
+* **reemplaza** a la anterior —lo que quedaba de ella sale antes—; sin líneas,
+  la apaga;
+* si una sonda no vale —no existe, un tipo o un modo que no existen, la misma
+  dos veces, sin cabecera— **no se aplica ninguna**, sigue la anterior, y un
+  `T_AVISO` dice por qué. Si vale, un `T_AVISO` de `N_INFO` dice qué es cada
+  una («0 ck: nodo ck, digital, umbral 1.65 V»);
+* **antes de `T_ARRANCA`** se guarda el último, como `T_SUSCRIBE`, y graba
+  desde t = 0;
+* si la ventana se va, se apaga.
 
 ## 5. Las órdenes, que es la parte con miga
 

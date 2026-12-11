@@ -6,20 +6,28 @@
 // biblioteca importada de MCU_SIM_SRC, un MCU y un LED colocados, unidos
 // con Ctrl+clic (de verdad, con eventos de ratón) y con las acciones,
 // movidos, girados, deshacer y rehacer, el marco, ocultar, curva y tramos,
-// y exportarla -validada por mcu-sim si hay MCU_SIM- y volverla a abrir.
+// y exportarla -validada por mcu-sim si hay MCU_SIM- y volverla a abrir. Y
+// los <retardo> de una Logica, escritos en el panel de propiedades.
 // =============================================================================
 #include <QApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QGraphicsItem>
 #include <QDir>
+#include <QRegularExpression>
 #include <QListWidget>
+#include <QComboBox>
+#include <QFormLayout>
 #include <QMouseEvent>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QTemporaryDir>
 #include <QUndoStack>
 
+#include "carpetas_busqueda.h"
 #include "biblioteca.h"
 #include "comun.h"
+#include "exporta_placa.h"
 #include "lienzo.h"
 #include "lienzo_sistema.h"
 #include "sistema.h"
@@ -71,6 +79,10 @@ int main(int argc, char** argv)
     }
     QTemporaryDir tmp;
     VentanaBuild v(tmp.path() + "/datos", tmp.path() + "/config.json");
+    // Sin carpetas de búsqueda: las placas de los sistemas, con su ruta
+    // relativa (con las de omisión -placas/ de mcu-sim- irían por su nombre;
+    // eso, al final de «un sistema del repositorio»)
+    v.pon_carpetas({});
     v.resize(1200, 800);
     v.show();
     Lienzo* l = v.lienzo();
@@ -177,6 +189,116 @@ int main(int argc, char** argv)
     comprueba(l->borra() && v.documento().instancias.size() == 1 && v.documento().conexiones.isEmpty(),
               "borrar LD1 se lleva sus conexiones");
 
+    std::printf("== los <retardo> de una Logica, en las propiedades\n");
+    {
+        v.nuevo();
+        Documento n = v.documento();
+        const Catalogo* cat = l->catalogo();
+        Instancia u1 = cat->nueva(*cat->biblioteca()->busca(Entrada::Pieza, "Logica"));
+        u1.id = "U1";
+        u1.pos = QPointF(30, 30);
+        u1.atributos.insert("ref", "74HC125");
+        n.instancias << u1;
+        l->cambia(n, "U1");
+        l->elige_instancia("U1");
+        QApplication::processEvents();
+        QPlainTextEdit* t = nullptr;
+        for (QPlainTextEdit* x : v.findChildren<QPlainTextEdit*>())
+            if (x->placeholderText().startsWith("<retardo") && x->isVisibleTo(&v)) t = x;
+        QPushButton* ap = nullptr;
+        for (QPushButton* x : v.findChildren<QPushButton*>())
+            if (x->text() == "Aplicar" && x->isVisibleTo(&v)) ap = x;
+        comprueba(t && ap && t->toPlainText().isEmpty() && !t->toolTip().isEmpty(),
+                  "U1 elegida: el cuadro <retardo>, vacío, con la ayuda de la ficha");
+        if (t && ap) {
+            t->setPlainText("<retardo pin=\"1OE\" tpzh=\"18\"/>\n<retardo pin=\"*\" tpd=\"6\"/>");
+            ap->click();
+            const Instancia* i = v.documento().instancia("U1");
+            comprueba(i && i->hijos.size() == 2 && i->hijos[0].atributos.value(1).second == "18",
+                      "Aplicar: dos <retardo> en la instancia");
+            comprueba(xml_placa(v.documento(), *cat, l->redes()).contains("    <retardo pin=\"*\" tpd=\"6\"/>\n"), "y en el XML que se exportaría");
+            v.deshacer()->undo();
+            comprueba(v.documento().instancia("U1")->hijos.isEmpty(), "y se deshace");
+        }
+        l->elige_instancia("U1");
+        QApplication::processEvents();
+        t = nullptr;
+        ap = nullptr;
+        for (QPlainTextEdit* x : v.findChildren<QPlainTextEdit*>())
+            if (x->placeholderText().startsWith("<retardo") && x->isVisibleTo(&v)) t = x;
+        for (QPushButton* x : v.findChildren<QPushButton*>())
+            if (x->text() == "Aplicar" && x->isVisibleTo(&v)) ap = x;
+        if (t && ap) {
+            t->setPlainText("<retardo pin=\"1OE\"");
+            ap->click();
+            comprueba(v.documento().instancia("U1")->hijos.isEmpty(), "un XML roto no se aplica");
+        }
+    }
+
+    std::printf("== la fresadora 3020: reconstruida, con su dibujo y lo que no son patillas\n");
+    {
+        QString e;
+        comprueba(v.abre(src + "/placas/fresadora_3020.xml", &e, VentanaBuild::Reconstruir),
+                  "se reconstruye " + e.toStdString());
+        const Documento& d = v.documento();
+        comprueba(QFileInfo(d.dibujo) == QFileInfo(src + "/placas/fresadora_3020.svg"),
+                  "con su dibujo propio, el de al lado");
+        comprueba(d.transmisiones.size() == 3 && !d.ilustracion.isEmpty() && !d.vista3d.isEmpty() &&
+                      d.cabecera_propia,
+                  "sus cadenas, su <ilustracion>, su <vista3d> y su cabecera");
+        l->elige_instancia("FX");
+        QApplication::processEvents();
+        QComboBox* cb = nullptr;
+        for (QComboBox* x : v.findChildren<QComboBox*>())
+            if (x->isVisibleTo(&v) && x->findData("CX") >= 0) cb = x;
+        QStringList ofrece;
+        for (int k = 0; cb && k < cb->count(); ++k) ofrece << cb->itemData(k).toString();
+        comprueba(cb && ofrece == QStringList({"", "CX", "CY", "CZ"}) && cb->currentData().toString() == "CX",
+                  "FX: su carro, CX, y solo los Carro a elegir (" + ofrece.join(",").toStdString() + ")");
+        if (cb) {
+            cb->setCurrentIndex(cb->findData("CY"));
+            emit cb->activated(cb->currentIndex());
+            comprueba(v.documento().instancia("FX")->ref("carro") == "CY", "a CY");
+            v.deshacer()->undo();
+            comprueba(v.documento().instancia("FX")->ref("carro") == "CX", "y se deshace");
+        }
+        l->scene()->clearSelection();
+        QApplication::processEvents();
+        QPlainTextEdit* tt = nullptr;
+        QPushButton* ap = nullptr;
+        for (QPlainTextEdit* x : v.findChildren<QPlainTextEdit*>())
+            if (x->isVisibleTo(&v) && x->toPlainText().contains("<transmision id=\"TX\"")) tt = x;
+        comprueba(tt != nullptr, "la placa: sus <transmision> en el panel");
+        if (tt) {
+            // El «Aplicar» de ese cuadro: el botón de la fila de debajo
+            QFormLayout* fl = qobject_cast<QFormLayout*>(tt->parentWidget()->layout());
+            int fila = -1;
+            QFormLayout::ItemRole rol;
+            if (fl) fl->getWidgetPosition(tt, &fila, &rol);
+            if (fl && fila >= 0) ap = qobject_cast<QPushButton*>(fl->itemAt(fila + 1, QFormLayout::LabelRole)->widget());
+            tt->setPlainText(tt->toPlainText() + "\n<transmision id=\"TQ\" cadena=\"NOESTA\"/>");
+            if (ap) ap->click();
+            comprueba(ap && v.documento().transmisiones.size() == 3, "una cadena con una pieza que no está no se aplica");
+            tt->setPlainText("<transmision id=\"TX\" cadena=\"MOTX AX HX CX\"/>");
+            if (ap) ap->click();
+            comprueba(v.documento().transmisiones.size() == 1, "y quitar dos, sí");
+            v.deshacer()->undo();
+        }
+        const QString ruta_f = tmp.path() + "/fresadora_editada.xml";
+        comprueba(v.exporta_a(ruta_f, false), "se exporta");
+        QFile f(ruta_f);
+        f.open(QIODevice::ReadOnly);
+        const QString x = QString::fromUtf8(f.readAll());
+        comprueba(!QFileInfo::exists(tmp.path() + "/fresadora_editada.svg") &&
+                      // Relativa con las carpetas como están en el disco (en macOS,
+                      // el temporal está bajo /var, que es /private/var)
+                      x.contains("ilustracion=\"" + mcusim::ruta_relativa(tmp.path(), src + "/placas/fresadora_3020.svg") + "\""),
+                  "sin escribir su SVG: la placa nombra el dibujo de siempre");
+        comprueba(x.count("<transmision ") == 3 && x.count("<ref ") == 13 && x.contains("<vista3d"),
+                  "con sus cadenas, sus 13 <ref> y su vista 3D");
+        comprueba(v.abre(ruta_f, &e) && v.documento().transmisiones.size() == 3, "y se reabre como suya " + e.toStdString());
+    }
+
     std::printf("== un sistema nuevo (G12)\n");
     v.nuevo_sistema();
     LienzoSistema* ls = v.lienzo_sistema();
@@ -226,6 +348,38 @@ int main(int argc, char** argv)
     comprueba(!ls->acopla() && v.sistema().acoples.size() == 4,
               "ni dos con perfiles distintos (B14): st_morpho.cn7 con arduino_uno_r3.alimentacion");
     ls->olvida_pines();
+    {
+        // Dos de distinto tamano: un 74HC00 (DIP14) en un zocalo de 20. Los
+        // pines elegidos dicen donde: el 1 del chip sobre el 4 del zocalo
+        const Entrada* zocalo = entrada(v, Entrada::Tarjeta, "zocalo_dip20");
+        const Entrada* chip = entrada(v, Entrada::Tarjeta, "74hc00");
+        comprueba(zocalo && chip && ls->coloca(*zocalo, {300, 0}, "Z") == "Z" &&
+                      ls->coloca(*chip, {300, 120}, "U") == "U",
+                  "el zocalo de 20 y el 74HC00, colocados");
+        ls->elige_pin("U/J1.1");
+        ls->elige_pin("Z/ZIF.5");
+        comprueba(!ls->acopla() && v.sistema().acoples.size() == 4,
+                  "con su 1 en el 5 del zocalo, el DIP14 se sale: no se acopla");
+        ls->olvida_pines();
+        ls->elige_pin("U/J1.14");
+        ls->elige_pin("Z/ZIF.17");
+        comprueba(ls->acopla() && v.sistema().acoples.size() == 5 &&
+                      v.sistema().acoples[4].primer_pin == "4",
+                  "su 14 sobre el 17 del zocalo: primer_pin=\"4\", calculado de los pines elegidos");
+        QString grande;
+        QStringList toca;
+        comprueba(ls->ocupados(v.sistema().acoples[4], grande, toca).isEmpty() && grande == "Z/ZIF" &&
+                      toca == QStringList({"4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17"}),
+                  "y toca del 4 al 10 y del 11 al 17 del zocalo (en U)");
+        Sistema n = v.sistema();
+        n.acoples[4].primer_pin = "5";
+        comprueba(!ls->ocupados(n.acoples[4], grande, toca).isEmpty(), "con primer_pin=5 se saldria, y lo dice");
+        v.deshacer()->undo();
+        v.deshacer()->undo();
+        v.deshacer()->undo();
+        comprueba(v.sistema().acoples.size() == 4 && !v.sistema().placa("Z") && !v.sistema().placa("U"),
+                  "deshecho: el sistema de antes");
+    }
     ls->elige_placa("S");
     comprueba(ls->gira() && v.sistema().placa("S")->giro == 90, "girar el servo");
     v.deshacer()->undo();
@@ -244,7 +398,7 @@ int main(int argc, char** argv)
     fs.open(QIODevice::ReadOnly);
     const QString ts_ = QString::fromUtf8(fs.readAll());
     fs.close();
-    comprueba(ts_.contains("fichero=\"" + QDir(sdir).relativeFilePath(src + "/placas/servo_sg90.xml") + "\"") &&
+    comprueba(ts_.contains("fichero=\"" + mcusim::ruta_relativa(sdir, src + "/placas/servo_sg90.xml") + "\"") &&
                   ts_.count("<hilo ") == 3 && ts_.count("<acopla ") == 4 && ts_.contains("<ruta ") &&
                   ts_.contains("visible=\"no\""),
               "con sus ficheros relativos, 3 hilos, 4 acoples, la ruta y la línea oculta");
@@ -274,12 +428,103 @@ int main(int argc, char** argv)
     const QString co = QString::fromUtf8(fs.readAll());
     comprueba(co.contains("UNA NUCLEO-F446RE CON UN SERVO") && co.contains("<!-- D2,  PA10 -->") &&
                   co.contains("giro=\"90\"") &&
-                  co.contains("fichero=\"" + QDir(sdir).relativeFilePath(src + "/placas/ky040.xml") + "\""),
+                  co.contains("fichero=\"" + mcusim::ruta_relativa(sdir, src + "/placas/ky040.xml") + "\""),
               "con sus comentarios, el giro y los ficheros relativos a la carpeta nueva");
+    // Con placas/ de mcu-sim en las carpetas de búsqueda: por su nombre, sin
+    // ruta; mcu-sim lo valida con --buscar, y se reabre igual
+    v.pon_carpetas({src + "/placas"});
+    comprueba(v.abre(src + "/placas/nucleo_f446re_servo.xml", &e), "otra vez nucleo_f446re_servo");
+    const QString por_nombre = sdir + "/catalogo/por_nombre.xml";
+    QDir().mkpath(sdir + "/catalogo");
+    comprueba(v.exporta_a(por_nombre), "con placas/ en las carpetas de busqueda, se guarda" +
+                                           std::string(v.config().mcu_sim.isEmpty() ? "" : ", validado"));
+    fs.setFileName(por_nombre);
+    fs.open(QIODevice::ReadOnly);
+    const QString pn = QString::fromUtf8(fs.readAll());
+    fs.close();
+    comprueba(pn.contains("fichero=\"ky040.xml\"") && pn.contains("fichero=\"nucleo_f446re.xml\"") &&
+                  !pn.contains(QRegularExpression("fichero=\"[^\"]*/")),
+              "con las placas por su nombre, sin ruta");
+    comprueba(v.abre(por_nombre, &e) && v.sistema().placas.size() == 4 &&
+                  v.sistema().placa("K")->ruta == QDir::cleanPath(src + "/placas/ky040.xml"),
+              "y se reabre, cada una de placas/ " + e.toStdString());
+    v.pon_carpetas({});
 
     std::printf("== una placa sin <build>, como sistema\n");
     comprueba(v.abre(src + "/placas/servo_sg90.xml", &e, VentanaBuild::ComoSistema) &&
                   v.modo() == VentanaBuild::EnSistema && v.sistema().placas.size() == 1,
               "servo_sg90: un sistema de una tarjeta");
+
+    std::printf("== primer_pin: se lee y se escribe en su sitio\n");
+    {
+        const QString t = "<sistema nombre=\"z\">\n"
+                          "  <placa id=\"Z\" fichero=\"zocalo_dip20.xml\"/>\n"
+                          "  <placa id=\"U\" fichero=\"logica/74hc00.xml\"/>\n"
+                          "  <!-- el chip, en el zocalo -->\n"
+                          "  <acopla a=\"Z/ZIF\" b=\"U/J1\" primer_pin=\"1\"/>\n"
+                          "</sistema>\n";
+        QString err;
+        Sistema z = lee_sistema(t, src + "/placas", &err);
+        comprueba(err.isEmpty() && z.acoples.size() == 1 && z.acoples[0].primer_pin == "1" &&
+                      texto_sistema(z, src + "/placas") == t,
+                  "leido, con primer_pin=\"1\", y escrito sin cambios: los mismos bytes");
+        z.acoples[0].primer_pin = "4";
+        const QString t4 = texto_sistema(z, src + "/placas");
+        comprueba(t4.contains("<acopla a=\"Z/ZIF\" b=\"U/J1\" primer_pin=\"4\"/>") &&
+                      t4.contains("<!-- el chip, en el zocalo -->"),
+                  "con otro primer_pin, cambia solo ese atributo");
+        z.acoples[0].primer_pin.clear();
+        comprueba(texto_sistema(z, src + "/placas").contains("<acopla a=\"Z/ZIF\" b=\"U/J1\"/>"),
+                  "y sin el, el atributo se va");
+    }
+
+    std::printf("== giro=\"180\": una placa vista desde abajo\n");
+    {
+        const QString t = "<sistema nombre=\"g\">\n"
+                          "  <placa id=\"Z\" fichero=\"zocalo_dip20.xml\"/>\n"
+                          "  <placa id=\"U\" fichero=\"logica/74hc00.xml\"/>\n"
+                          "  <acopla a=\"Z/ZIF\" b=\"U/J1\" primer_pin=\"20\" giro=\"180\"/>\n"
+                          "</sistema>\n";
+        QString err;
+        Sistema z = lee_sistema(t, src + "/placas", &err);
+        comprueba(err.isEmpty() && z.acoples.size() == 1 && z.acoples[0].giro &&
+                      texto_sistema(z, src + "/placas") == t,
+                  "leido, con giro=\"180\", y escrito sin cambios");
+        z.acoples[0].giro = false;
+        comprueba(texto_sistema(z, src + "/placas").contains("<acopla a=\"Z/ZIF\" b=\"U/J1\" primer_pin=\"20\"/>"),
+                  "sin girar, el atributo se va");
+        comprueba(placas_del_acople(z.acoples[0]) == qMakePair(QString("U"), QString("Z")) &&
+                      giro_entre(z, "Z", "U") == 0 && giro_entre(z, "Z", "X") == -1,
+                  "las placas del acople (en orden) y el giro entre ellas");
+        // La cuenta, girada: un DIP14 girado en el zocalo de 20, con su 1 en el
+        // 14 (girado, su 1 queda arriba a la derecha)
+        GeomCon g, p;
+        g.filas = 2; g.columnas = 10; g.numeracion = "dip";
+        p.filas = 2; p.columnas = 7; p.numeracion = "dip";
+        for (int k = 1; k <= 20; ++k) g.nombres << QString::number(k);
+        for (int k = 1; k <= 14; ++k) p.nombres << QString::number(k);
+        QVector<int> m;
+        comprueba(g.gira(1) == 11 && p.gira(1) == 8 &&
+                      coloca_acople(g, p, false, "14", m, true).isEmpty() && m.value(0) == 14 && m.value(7) == 1 &&
+                      m.value(13) == 7,
+                  "girado: el 1 del DIP14 en el 14 del zocalo, su 8 en el 1 y su 14 en el 7");
+        comprueba(!coloca_acople(g, p, false, "1", m, true).isEmpty(), "y girado con el 1 en el 1, se sale");
+        // Dos acoples entre las mismas placas, con distinto giro: se dice
+        Sistema d;
+        AcopleSis a1, a2, a3;
+        a1.conectores = QStringList{"A/J1", "B/J1"};
+        a1.giro = true;
+        a2.conectores = QStringList{"B/J2", "A/J2"};
+        a3.conectores = QStringList{"A/J3", "C/J1"};
+        d.acoples = {a1, a2, a3};
+        comprueba(giro_incoherente(d).contains("entre A y B"), "uno girado y otro no entre A y B: incoherente");
+        d.acoples[1].giro = true;
+        comprueba(giro_incoherente(d).isEmpty(), "los dos girados (y A-C sin girar): bien");
+        AcopleSis pila;
+        pila.conectores = QStringList{"A/J4", "B/J4", "D/J1"};
+        pila.pila = true;
+        d.acoples.push_back(pila);
+        comprueba(!giro_incoherente(d).isEmpty(), "una pila (sin girar) entre A y B, que van girados: incoherente");
+    }
     return prueba::resultado();
 }

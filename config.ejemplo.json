@@ -76,5 +76,29 @@
       "el XML del sistema; y despues de 'Guardar en el XML', se borra: ya esta alli."
     ],
     "disposiciones": {}
+  },
+
+  "analizador": {
+    "_comentario": [
+      "La pestana Analizador: las sondas de cada placa o sistema (con la misma",
+      "clave que las disposiciones), como la --sonda de mcu-sim; si se captura",
+      "completa (la simulacion espera a la ventana) o con huecos; y lo que puede",
+      "ocupar lo capturado, en MB. La ventana lo escribe sola."
+    ],
+    "sondas": {},
+    "completa": false,
+    "mb": 64
+  },
+
+  "busqueda": {
+    "_comentario": [
+      "Las carpetas en las que se buscan las placas y los sistemas que se nombran",
+      "sin ruta (la placa que se lanza, y el fichero= de cada <placa> de un",
+      "sistema): primero junto al sistema, y luego en cada una, EN ESTE ORDEN; con",
+      "dos del mismo nombre, vale el de la primera. Van a mcu-sim como --buscar.",
+      "Relativas a ESTE fichero. Sin esta clave, placas/ de mcu-sim si se encuentra",
+      "junto a su ejecutable. Se editan en Simulacion > Carpetas de busqueda."
+    ],
+    "carpetas": ["../mcu-sim/src/placas"]
   }
 }

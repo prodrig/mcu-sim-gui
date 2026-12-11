@@ -93,7 +93,14 @@ private:
     void reconstruye();
     void actualiza_lineas(const QString& id = QString());
     // Los pines de un conector de una placa, en el sistema: su caja
-    QRectF caja_conector(const QString& ref_conector) const;
+    QRectF caja_conector(const QString& ref_conector, const QStringList& solo = QStringList()) const;
+public:
+    // La forma de un conector del sistema ("A/J1"), si su tarjeta la tiene
+    const GeomCon* forma(const QString& ref_conector) const;
+    // De un acople de dos de distinto tamaño (o con primer_pin): el grande
+    // y sus pines que toca el pequeño, por su nombre; o el problema
+    QString ocupados(const AcopleSis& a, QString& grande, QStringList& pines) const;
+private:
     ItemLineaSis* linea_en(const QPointF& s) const;
     // Coloca las placas sin sitio, en fila, como la ventana
     void coloca_sin_sitio(Sistema& s) const;

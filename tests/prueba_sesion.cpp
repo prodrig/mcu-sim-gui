@@ -14,7 +14,10 @@
 //   G5  (fase 5) las órdenes: `ordena()` -> T_ORDENES, antes de arrancar y en
 //       marcha, y T_ORDEN_HECHA -> `orden_hecha()`;
 //   G6  (fase 6) el control: el contenido de T_ARRANCA, T_PAUSA, T_SIGUE,
-//       T_PASO y T_PARA, cuándo vale cada uno, y `pausada()`.
+//       T_PASO y T_PARA, cuándo vale cada uno, y `pausada()`;
+//   G7  (fase B del analizador lógico) `captura()` -> T_CAPTURA, y T_CAMBIOS
+//       -> `cambios()`: los registros con su instante, el hueco, y lo que no
+//       mide lo que dice.
 // =============================================================================
 #include <QCoreApplication>
 
@@ -436,6 +439,96 @@ int main(int argc, char** argv)
                           !s.pausa() && !s.para(),
                       "y con el modelo terminado, nada");
         }
+    }
+
+    // -------------------------------------------------------------------------
+    std::printf("G7 La fase B del analizador: T_CAPTURA y T_CAMBIOS\n");
+    {
+        Sesion s;
+        s.escucha(QHostAddress::LocalHost, 0);
+        comprueba(!s.captura(1, {"PA5"}), "sin un modelo saludado, captura() no manda nada");
+        struct Llegada { quint32 cap; quint64 t0, t1, h0, h1; std::vector<Cambio> r; };
+        std::vector<Llegada> ll;
+        QStringList problemas;
+        QObject::connect(&s, &Sesion::cambios, [&](quint32 c, quint64 t0, quint64 t1, quint64 h0,
+                                                   quint64 h1, const std::vector<Cambio>& r) {
+            ll.push_back({c, t0, t1, h0, h1, r});
+        });
+        QObject::connect(&s, &Sesion::problema, [&](const QString& x) { problemas << x; });
+        ModeloFalso m;
+        m.conecta(s.puerto());
+        saluda_hasta_listo(m);
+        espera([&] { return s.estado() == Sesion::Estado::Lista; });
+        CabCaptura c{};
+        comprueba(s.captura(41, {"PA5", " LD1.encendido:digital:0.5 "}, CAP_COMPLETA, 64, 500) &&
+                      m.espera_leidos(2) && m.leido[1].tipo == T_CAPTURA &&
+                      (std::memcpy(&c, m.leido[1].cuerpo.constData(), sizeof c), true) &&
+                      c.id == 41 && c.modo == CAP_COMPLETA && c.max_cambios == 64 &&
+                      c.periodo_ns == 500 &&
+                      m.leido[1].cuerpo.mid(int(sizeof c)) == "PA5\nLD1.encendido:digital:0.5\n",
+                  "captura() antes de arrancar: T_CAPTURA con su cabecera y una sonda por linea");
+        s.arranca();
+        // Los valores de partida en t = 0, un flanco y un analogico
+        CabCambios k{0, 9000, 0, 0, 41, 4};
+        std::string cuerpo = bytes(k);
+        std::string regs;
+        uint64_t t = 0;
+        pon_cambio(regs, t, Cambio{0, 0, CC_0, 0.f});
+        pon_cambio(regs, t, Cambio{0, 1, CC_Z, 0.f});
+        pon_cambio(regs, t, Cambio{5000, 0, CC_1, 1.f});
+        pon_cambio(regs, t, Cambio{9000, 1, CC_ANALOGICA, 2.5f});
+        m.manda(T_CAMBIOS, cuerpo + regs);
+        // Un hueco de 9 a 20 ns, y los valores de entonces
+        CabCambios h{9000, 20000, 9000, 20000, 41, 2};
+        regs.clear();
+        t = 9000;
+        pon_cambio(regs, t, Cambio{20000, 0, CC_0, 0.f});
+        pon_cambio(regs, t, Cambio{20000, 1, CC_1, 1.f});
+        m.manda(T_CAMBIOS, bytes(h) + regs);
+        // Uno que anuncia mas registros de los que trae, y uno con uno fuera
+        m.manda(T_CAMBIOS, bytes(CabCambios{20000, 30000, 0, 0, 41, 3}) + regs);
+        regs.clear();
+        t = 30000;
+        pon_cambio(regs, t, Cambio{40000, 0, CC_1, 1.f});
+        m.manda(T_CAMBIOS, bytes(CabCambios{30000, 35000, 0, 0, 41, 1}) + regs);
+        comprueba(espera([&] { return problemas.size() == 2; }) && ll.size() == 2,
+                  "dos T_CAMBIOS buenos llegan por cambios(); los dos malos, no");
+        comprueba(ll.size() == 2 && ll[0].cap == 41 && ll[0].r.size() == 4 &&
+                      ll[0].r[2].t_ps == 5000 && ll[0].r[2].sonda == 0 && ll[0].r[2].clase == CC_1 &&
+                      ll[0].r[1].clase == CC_Z && ll[0].r[3].valor == 2.5f && ll[0].t1 == 9000,
+                  "el primero: cuatro registros con su instante absoluto, su sonda y su clase -0, Z, "
+                  "1 y una analogica de 2,5-");
+        comprueba(ll.size() == 2 && ll[1].h0 == 9000 && ll[1].h1 == 20000 && ll[1].r.size() == 2 &&
+                      s.huecos() == 1 && s.registros() == 6,
+                  "el segundo, con su hueco de 9 a 20 ns y los valores de despues");
+        comprueba(problemas.size() == 2 && problemas[0].contains("T_CAMBIOS") &&
+                      problemas[0].contains("no mide lo que dice"),
+                  "y los malos, con un problema() que lo dice");
+        // Fase B2: una recta y una exponencial
+        {
+            std::string rg;
+            uint64_t t2 = 40000;
+            pon_cambio(rg, t2, Cambio{41000, 1, CC_RECTA, 1.25f});
+            Cambio e{42000, 1, CC_EXPONENCIAL, 1.25f};
+            e.v_inf = 3.3f;
+            e.tau_s = 1e-3f;
+            pon_cambio(rg, t2, e);
+            m.manda(T_CAMBIOS, bytes(CabCambios{40000, 50000, 0, 0, 41, 2}) + rg);
+            // y una clase que no existe
+            std::string malo;
+            pon_varint(malo, 1000);
+            pon_varint(malo, (1u << 3) | 6u);
+            m.manda(T_CAMBIOS, bytes(CabCambios{50000, 60000, 0, 0, 41, 1}) + malo);
+        }
+        comprueba(espera([&] { return problemas.size() == 3; }) && ll.size() == 3 &&
+                      ll[2].r.size() == 2 && ll[2].r[0].clase == CC_RECTA && ll[2].r[0].valor == 1.25f &&
+                      ll[2].r[1].clase == CC_EXPONENCIAL && ll[2].r[1].valor == 1.25f &&
+                      ll[2].r[1].v_inf == 3.3f && ll[2].r[1].tau_s == 1e-3f && ll[2].r[1].t_ps == 42000,
+                  "fase B2: una RECTA con su valor y una EXPONENCIAL con v0, v_inf y tau; una clase "
+                  "que no existe (6) no se lee");
+        comprueba(s.captura(42, {}) && m.espera_leidos(4) && m.leido[3].tipo == T_CAPTURA &&
+                      m.leido[3].cuerpo.size() == int(sizeof c),
+                  "en marcha, captura() sin sondas: un T_CAPTURA solo con la cabecera, que la apaga");
     }
 
     return resultado();

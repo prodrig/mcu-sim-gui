@@ -133,6 +133,38 @@ de `verif/fw/cnc/main.c` de `mcu-sim`.
 Para un montaje propio se copia uno parecido y se cambia: el formato está en
 `doc/parts.md` de `mcu-sim` ([anexo B](#anexo-b-el-resto-de-la-documentación)).
 
+**Un catálogo propio: las carpetas de búsqueda.** *Simulación ▸ Carpetas de
+búsqueda…* guarda una **lista ordenada de carpetas** en las que se buscan las
+placas y los sistemas que se nombran **sin ruta**: la placa que se lanza
+(`nucleo_f446re_tft`, con o sin `.xml`) y el `fichero=` de cada `<placa>` de un
+sistema. Así, un sistema de una carpeta propia puede usar las placas de
+`mcu-sim` —o las de otro catálogo— por su nombre:
+
+```xml
+<sistema nombre="mi-montaje">
+  <placa id="N" fichero="nucleo_f446re.xml"/>     <!-- sin ruta: se busca -->
+  <placa id="T" fichero="tft_128x160.xml"/>
+</sistema>
+```
+
+Se busca **primero junto al sistema** (para la placa que se lanza, en el
+directorio de trabajo), como siempre, y luego **en cada carpeta, en el orden
+de la lista**: si dos carpetas tienen un fichero con el mismo nombre, vale el
+de la primera. En el diálogo se **añaden**, se **modifican**, se **suben**, se
+**bajan** (o se arrastran) y se **quitan**; debajo sale el **catálogo** que
+resulta —cada placa y cada sistema de esas carpetas, con su nombre— y en gris
+los que otro del mismo nombre, en una carpeta anterior, tapa. Junto al campo de
+la placa, en el diálogo de lanzamiento, **«Catálogo…»** abre lo mismo para
+elegir una: se escribe solo su nombre si así se encuentra, y si no, su ruta.
+
+La lista va en la configuración (`busqueda.carpetas`); sin ella, la carpeta
+`placas/` de `mcu-sim`, si está junto a su ejecutable. La ventana se la pasa a
+`mcu-sim` como `--buscar CARPETA`, una por carpeta y en su orden (`mcu-sim`
+también las lee de la variable de entorno `MCU_SIM_BUSCAR`); mcu-sim-build
+tiene la suya (§8.3). Lo que no se busca: el firmware, el contenido de las
+memorias y los dibujos siguen siendo rutas (relativas al directorio de
+trabajo, o a la placa).
+
 ### 3.2 El firmware
 
 Es **la imagen binaria** que el compilador genera para el chip: un `.bin`
@@ -207,7 +239,7 @@ la **ilustración**. Nada se mueve hasta pulsar **Arrancar**.
 | **Ritmo** (antes de arrancar) | *tiempo real*: un segundo simulado por segundo de reloj, el de trabajar; *a la mitad*; *libre*: todo lo deprisa que se pueda; *a demanda*: arranca en pausa y solo avanza con *Paso* |
 | **Arrancar** | Empieza la simulación. Lo tocado antes —un botón pulsado— se aplica en t = 0 |
 | **Pausa / Sigue** | Para el tiempo simulado y lo reanuda |
-| **Paso** | En pausa, avanza los milisegundos de al lado |
+| **Paso** | En pausa, avanza los milisegundos de al lado —con cualquier ritmo: a demanda con `T_PASO`, con los demás con `T_AVANZA`— y vuelve a la pausa |
 | **Parar** | Termina la simulación |
 
 Arriba van **los dos relojes**, el simulado y el de pared. Abajo, la pestaña
@@ -233,7 +265,13 @@ placa con su dibujo, y sobre él lo que pasa:
 * la imagen de la pantalla;
 * los displays de los aparatos —lo que gasta la fuente de laboratorio, las
   cotas de la fresadora—, escritos dentro;
-* los carros de la fresadora, que se mueven, y la pieza, con lo mecanizado.
+* los carros de la fresadora, que se mueven, y la pieza, con lo mecanizado;
+* en un chip lógico de la serie 7400 —`placas/logica/74hc00.xml` de
+  `mcu-sim`, o el banco `placas/logica_banco.xml`—, el **nivel de cada
+  patilla** sobre su hilo: **1** en verde, **0** en azul, **X** en rojo
+  (indeterminado: una entrada al aire o entre VIL y VIH), **Z** en gris
+  (suelta: deshabilitada o sin alimentación) y **≈** en ámbar (ha cambiado
+  más de una vez en el último 1/60 s: un reloj). La leyenda sale arriba.
 
 Ctrl+rueda acerca o aleja, y «Ajustar» vuelve a enseñarlo todo.
 
@@ -282,6 +320,176 @@ Los paquetes de las *Releases* la llevan, en las tres plataformas, con todo
 lo que necesita dentro. `mcu-sim-gui --comprueba-3d` dice si se puede cargar
 y de dónde saca sus módulos de QML: es lo primero que mirar si la ventana 3D
 dice que no puede cargar su escena.
+
+### 4.5 El analizador lógico
+
+La pestaña **«Analizador»**, abajo junto a *Avisos* y *mcu-sim*, enseña **cada
+cambio** de unas señales elegidas, en su instante exacto —no una muestra por
+fotograma, como el panel—: para ver un protocolo, medir un PWM o un rebote.
+
+![La pestaña «Analizador» con placas/sondas_demo.xml: un reloj de 100 kHz, el contador que lo divide, el reset que se descarga a escalones y la tensión del condensador, que llega como su curva](img/analizador.png)
+
+**Las sondas** se escriben arriba, como la `--sonda` de `mcu-sim`, y el
+autocompletado ofrece las de la placa:
+* un **nodo**: `PA5`, o `N/u0.PA5` en un sistema; digital por omisión, con el
+  umbral a 1,65 V;
+* lo que deja ver una **pieza**: `LD1.encendido`, `C1.tension`;
+* detrás, si se quiere, `:digital` o `:analogica`, y el umbral de una digital
+  —`PA5:digital:2.5`— o la **banda muerta** de una analógica, lo que se mueve
+  menos no se manda —`C1.tension:analogica:0.01`—.
+
+**«Añadir»** y **«Quitar»** (la elegida en las ondas, con un clic en su
+nombre). O **con el botón derecho en la ilustración**: sobre una pieza o una
+patilla dibujada, el menú trae, en «Sondas del analizador», las que hay en ese
+punto —lo que deja ver la pieza (`B1.pulsado`) y el nodo de la patilla
+(`PA4`)—, detrás de los mandos si los tiene. Un clic en una la elige y le pone
+un **tick** a su izquierda; otro clic sobre ella la quita, y el tick se va. El
+menú sigue abierto para verlo, y se cierra con Esc o con un clic fuera. Lo
+que se elige ahí sale en la pestaña, y lo que se quita en la pestaña, sin tick
+en el menú.
+
+![El menú del botón derecho sobre un botón: sus mandos y, debajo, su sonda elegida con el tick](img/menu_sondas.png)
+
+La lista se recuerda por placa, en la configuración de la ventana
+(`analizador.sondas`), y también los decodificadores y el disparo
+(`analizador.decodificadores` y `analizador.disparos`). **Una placa puede
+traerlos puestos** en su XML, en un `<analizador>` (`doc/parts.md` §2.9 de
+`mcu-sim`): si la ventana no tiene nada guardado para ella, se abre con lo que
+trae —`placas/sondas_demo.xml` llega con sus cinco sondas y un disparo en la
+subida de `qd`; `placas/protocolos_f407.xml`, con sus seis sondas y los tres
+decodificadores—. En cuanto se cambia algo, se guarda lo propio; el botón
+**«Los de la placa»** (en la fila de los decodificadores, encendido si la placa
+trae un `<analizador>`) lo olvida y vuelve a lo de la placa.
+**Antes de arrancar se piden solas**, y graban desde el primer instante; con la simulación en marcha, al pulsar
+**«Capturar»** —lo de antes se olvida—. El modo dice qué pasa si la ventana no
+da abasto: **con huecos**, el modelo tira lo que no cabe y el hueco sale rayado;
+**completa**, la simulación espera a la ventana.
+
+**Las ondas**: una digital, alta o baja, y la Z —un nodo al aire— en medio, en
+amarillo; donde hay más de un cambio por píxel, una barra llena. Una analógica,
+con su escala, como en un osciloscopio: en cada columna de píxeles, del mínimo
+al máximo de lo que cae en ella —lo que oscila más deprisa de lo que se ve
+sale como una banda, no como un punto suelto—; la tensión de un condensador
+llega como su curva, no como sus escalones. Con el ratón:
+* la **rueda** acerca y aleja alrededor del puntero; **arrastrar** desplaza;
+* un **clic** pone el cursor **A**, y **Mayúsculas+clic** (o el botón derecho)
+  el **B**; cerca de un flanco, se pegan a él;
+* **«Ajustar»** enseña todo; con **«Seguir»**, lo último a la derecha.
+
+**El disparo**, en su fila, encima de las ondas. **Sin disparo**, la vista
+sigue lo último. Con él, se queda quieta alrededor del instante que lo
+cumple, marcado con una **línea naranja** y una **T** en el eje:
+* **Flanco**: una digital que **sube**, **baja** o cualquiera de las dos; en
+  una analógica, que cruza el **nivel** —en su curva, al picosegundo, no en el
+  registro de al lado—, y el nivel sale punteado en su fila;
+* **Nivel**: que la sonda esté **por encima** o **por debajo** del nivel (una
+  digital, alta o baja); si ya lo está, dispara enseguida;
+* **Patrón**: varias digitales a la vez, `ck=1 rst=0 dir=X` —X, o no
+  nombrarla, es que no importa—; dispara cuando empieza a cumplirse.
+
+El **retardo** (**dly**), en el campo de al lado: el disparo se hace
+efectivo ese tiempo después de cumplirse la condición —`1ms`, `250us`,
+`40ns`; vacío o `0`, enseguida—. En un patrón también se puede escribir
+dentro: `rst=1 dly=1ms` dispara 1 ms después de que `rst` llegue a 1, y ese
+dly manda sobre el del campo. La vista se pone alrededor del disparo
+efectivo; la condición sale con una línea naranja **a trazos**, unida al
+disparo abajo con lo que dura el retardo, y lo que se cumpla entre medias no
+cuenta como otra condición. Si lo capturado aún no llega al final del
+retardo, espera.
+
+![El patrón rst=1 con dly=1ms: la condición en 2 ms y el disparo en 3 ms](img/analizador_dly.png)
+
+El **modo**: **único**, el primer disparo después de armarlo, y se para;
+**normal**, cada adquisición completa —el disparo y lo de después hasta llenar
+la vista—, y sin disparo se queda la última; **automático**, como el normal,
+pero si pasa una vista entera sin disparo enseña lo último. **«% antes»** es
+la parte de la vista antes del disparo (la mitad, si no se cambia); el ancho,
+el de la vista, con la rueda. **«En marcha»** busca; **«Parado»** deja la
+vista quieta. Cambiar algo del disparo lo arma otra vez, desde lo último que
+ha llegado; debajo dice dónde disparó y cuántos ha encontrado.
+
+**«Parar la simulación»**: con la casilla marcada, el disparo va también al
+modelo, que se pone **en pausa** en el disparo efectivo —con su dly—, en su
+mismo picosegundo: lo capturado acaba justo ahí, y la línea de abajo dice
+«simulación parada en …» (con la condición, si hay retardo). Es de un disparo:
+«Sigue» continúa sin volver a parar, y **«En marcha»** lo vuelve a armar.
+Para avanzar desde la pausa un tiempo exacto está **«Paso»** de la barra, que
+ahora vale con cualquier ritmo, no solo a demanda. Si el disparo usa una sonda
+que no se captura, lo dice y no arma nada.
+
+![El modelo parado en el patrón qa=1 qd=1 con dly=7us: lo capturado acaba en el disparo](img/analizador_parada.png)
+
+![El disparo en la subida de qd, en modo normal, con la mitad de la vista antes](img/analizador_disparo.png)
+
+**Las medidas**, abajo: los cursores, Δt y 1/Δt, y de la sonda elegida —entre
+los cursores, o en lo que se ve— los flancos, el periodo, la frecuencia, el
+ciclo de trabajo y los pulsos más corto y más largo. **«Exportar VCD…»** lo
+guarda para GTKWave, Surfer o PulseView, con fin de línea LF en todos los
+sistemas (como el `--vcd` de `mcu-sim`: el mismo fichero en Windows). Lo guardado ocupa como mucho 64 MB
+(`analizador.mb` en la configuración); pasado eso, se olvida lo más viejo.
+
+**Los decodificadores** leen UART, SPI e I²C sobre las sondas digitales y
+ponen cada byte en una fila propia, debajo de las ondas. Se escriben en la
+línea **«Decodificar»** y se añaden con el botón o con Intro:
+
+| Escribe | Qué lee |
+| :--- | :--- |
+| `uart rx=PA2 baud=115200 8N1` | Una línea UART: reposo alto, cada bit en su mitad. El formato, `8N1`, `7E1`, `8O2`... (de 5 a 9 bits, paridad N/E/O, 1 o 2 de parada); `inv` si la línea está invertida, `msb` si va primero el bit más alto |
+| `spi sclk=PA5 mosi=PA7 miso=PA6 cs=PA4 modo=0` | SPI: el reloj y MOSI y/o MISO, cada uno en su fila; `cs` es opcional (activo bajo; `csalto` si no). `modo` de 0 a 3 (CPOL y CPHA), `bits=8`, `lsb` |
+| `i2c scl=PB6 sda=PB7` | I²C: START (S), START repetido (Sr) y STOP (P) como marcas; la dirección de 7 bits con su R/W, en morado; cada byte con su ACK (A) o NACK (N) |
+
+Detrás de cualquiera, `ver=hex` (lo de siempre), `ascii`, `dec` o `bin` dice
+cómo se escribe cada byte. Las sondas que use y no estén en la lista se
+añaden solas: hay que capturarlas («Capturar», o se piden solas al arrancar).
+Cada byte es una caja con su valor si cabe; **roja** si algo no cuadra —la
+paridad, un bit de parada a 0 (error de trama), un NACK—; y donde hay más
+bytes que píxeles, una barra. Un clic en el nombre de la fila la elige: las
+medidas de abajo dicen entonces cuántas tramas hay en lo que se ve (o entre los
+cursores) y sus valores, y en un UART con errores, los baudios que dicen sus
+pulsos («¿baud=9600?»). Los cursores se pegan al principio y al final de una
+trama. **«Quitar»** con la fila de un decodificador elegida lo quita; y
+**«Exportar tramas…»** las guarda todas en CSV (fila, instantes, tipo, valor,
+texto, error), también con LF. Se recuerdan por placa, como las sondas
+(`analizador.decodificadores`).
+
+`placas/protocolos_f407.xml` de `mcu-sim` tiene los tres a la vista, con el
+firmware que se elija: `vcp_demo` (UART en PA2), `spi_demo` (SPI en PA5, PA7 y
+PA6) o `i2c_demo` (I²C en PB6 y PB7, con una EEPROM).
+
+**Encima de un decodificador, otro.** Cada decodificador se queda con un
+**id** —`uart1`, `spi1`, `i2c1`…, el que se escriba con `id=` o uno que pone la
+ventana— que sale en el nombre de su fila; y un decodificador **de segundo
+nivel** lee los bytes de otro, nombrado con `de=`, y saca **mensajes**: cada
+uno una caja con sus **campos** dentro, cada campo bajo los bytes que lo
+forman (si no caben, el título del mensaje):
+
+| Escribe | Qué lee |
+| :--- | :--- |
+| `modbus de=uart1` | Modbus RTU: cada trama, separada por un silencio de 2,5 caracteres (`gap=3.5` para otro), con el esclavo, la función con su nombre, sus parámetros —petición, en azul; respuesta, en ámbar—, las excepciones y el **CRC**, comprobado: «@1 03 Leer registros: 0x006B ×3» |
+| `registros de=spi1 dc=PC7` | Las órdenes de un controlador con línea D/C: cada byte con D/C a 0 es una orden y los que siguen, sus datos: «W 0x2A ← 00 00 00 7F» |
+| `registros de=spi1` | Un sensor SPI: cada selección de CS es un acceso; el primer byte, el registro, con el bit 7 para leer (`rw=no` si no; `inc=bit6` si el 6 es el autoincremento); los valores por MOSI al escribir y por MISO al leer: «R 0x0F → 33» |
+| `registros de=i2c1` | Un dispositivo I²C: la dirección, el registro y los datos, escritos o leídos tras el START repetido: «@0x3C R 0x75 → 9A» |
+| `st7735 de=registros1` | El controlador de pantallas TFT **ST7735S**: cada orden con su nombre y lo que dice —«SLPOUT», «COLMOD 16 bits por pixel», «MADCTL 0x60: MX MV RGB», «CASET x 0–127»—, y en cada RAMWR, cuántos píxeles, en qué ventana y de qué color, siguiendo el estado del chip; las lecturas como RDDID, con su ID |
+
+En los de registros, `valor=16` junta los valores de dos en dos (`le` si van
+al revés). Hay que añadir antes el de abajo; al quitarlo se van los que leen
+de él. Un mensaje que aún puede cambiar —una trama Modbus sin su silencio,
+un acceso sin soltar CS— se ve con **borde discontinuo**; uno con error, en
+**rojo**. Con la fila elegida, las medidas dicen los títulos de los mensajes
+que se ven, o el mensaje entero si se ve uno solo; los cursores se pegan a
+los bordes de los mensajes y de los campos; y «Exportar tramas…» pone una
+línea por mensaje.
+
+`placas/nucleo_f446re_tft.xml` de `mcu-sim` trae puestos los tres niveles
+sobre el SPI de su pantalla —`spi`, `registros` con la D/C y `st7735`—: al
+arrancar se ve cómo `tft_demo` lee el ID del chip, lo despierta, elige 16 bits
+por píxel y lo gira, y cada rectángulo que dibuja.
+
+![La USART2 de vcp_demo, decodificada en ASCII: «vcp_demo listo»](img/analizador_uart.png)
+
+![El SPI de spi_demo: «SPI-CMSI» por MOSI, y cada byte negado por MISO](img/analizador_spi.png)
+
+![El I²C de i2c_demo: START, la EEPROM 0x50 W, el puntero 0x28 y «I2C!», STOP y la relectura](img/analizador_i2c.png)
 
 ## 5. Depurar con GDB o con STM32CubeIDE
 
@@ -457,7 +665,10 @@ Se acuerda de lo importado: al abrir solo relee lo que ha cambiado, y
 * **Mover, girar y borrar**: con el ratón o las flechas (con Mayúsculas,
   1 mm); **R** gira 90° y **Supr** borra. La escala y los atributos —la
   tensión del LED, el valor de la resistencia...— se cambian a la derecha, en
-  *Propiedades*, con el valor de siempre en gris.
+  *Propiedades*, con el valor de siempre en gris. Los **retardos por pin** de
+  un chip lógico (`Logica`) se escriben allí también, en el cuadro
+  *<retardo>*, uno por línea como en el XML —`<retardo pin="1OE" tpzh="18"/>`—,
+  y se aplican con *Aplicar*; si una línea no se entiende, lo dice debajo.
 * **Unir**: **Ctrl+clic** en las patillas para elegirlas, que se numeran;
   **Ctrl+U** las une con una curva y **Ctrl+T** con tramos rectos. Con más de
   dos, las une en estrella desde la primera. En una línea de tramos elegida,
@@ -482,12 +693,27 @@ no manda nunca a la ventana. Si se ha retocado el XML a mano, al abrirla:
 * un componente añadido a mano aparece a la izquierda, en la **bandeja**, ya
   unido como dice su XML;
 * las uniones las manda el XML: lo que el XML une y el dibujo no se añade, y
-  al revés se quita.
+  al revés se quita;
+* los `<retardo>` de un chip lógico se conservan; un elemento que la pieza no
+  admite dentro de su `<componente>` se avisa y se pierde al exportar;
+* también se conservan las **referencias** entre piezas (`<ref>`: el carro de
+  un final de carrera, el hilo de un transceptor CAN), las **cadenas
+  mecánicas** (`<transmision>`), la tabla de la **ilustración** y la **vista
+  3D**. Las referencias se eligen en las *Propiedades* de la pieza, entre las
+  del tipo que pide; las otras tres, en las de la placa (sin nada elegido),
+  como XML y con *Aplicar*. Renombrar una pieza las arrastra; borrarla quita
+  lo que la nombra.
 
-Las placas que ya traía `mcu-sim` no se editan como placa: su dibujo y sus
-comentarios se perderían. Al abrir una, `mcu-sim-build` ofrece abrirla **como
-un sistema de una tarjeta**, para enchufarle otras, o **reconstruirla** con
-piezas de la biblioteca.
+Las placas que ya traía `mcu-sim` se abren de dos maneras: **como un sistema
+de una tarjeta**, para enchufarle otras, o **reconstruidas** con piezas de la
+biblioteca, para editarlas —la `fresadora_3020`, por ejemplo—. Reconstruida,
+las piezas salen en rejilla, pero conserva sus comentarios y **su dibujo**: la
+ventana sigue usando el suyo, y `mcu-sim-build` no escribe otro (la placa lo
+nombra con `ilustracion=`). Una pieza nueva no sale en ese dibujo; para verla,
+en las *Propiedades* de la placa se desmarca *Dibujo propio* y se compone uno
+con los de la biblioteca. Todavía no se reconstruyen las placas con piezas
+por revisión (`stm32f3discovery`) ni las que tienen una patilla sola en su
+nodo (`banco`).
 
 ### 8.3 Un sistema
 
@@ -501,15 +727,35 @@ piezas de la biblioteca.
   dos conectores enchufados, o tres o más en pila. *En espejo* se marca en las
   propiedades del acople. Dos conectores con nombre —un Arduino, un morpho, un
   BoosterPack— solo se acoplan si sus pines casan: un morpho no entra en un
-  Arduino, y `mcu-sim` lo comprueba también al validar;
+  Arduino, y `mcu-sim` lo comprueba también al validar. **Dos de distinto
+  tamaño** —un chip DIP14 en un zócalo de 20, un IDC20 en un IDC40— se
+  acoplan si el pequeño cabe en el grande: los dos pines elegidos dicen
+  dónde (el 14 del chip sobre el 17 del zócalo lo pone con su 1 en el 4), y
+  eso es el **primer pin**, que se ve y se cambia en las propiedades del
+  acople, con los pines del grande que toca. Si con esos pines se sale, no
+  se acopla y lo dice. Si una de las dos placas se ve **desde abajo**, se
+  marca *Girado 180°* en las propiedades del acople: la unión entre pines va
+  girada (el 1 sobre el último). El giro es de las dos placas, así que la
+  casilla cambia todos los acoples entre ellas, y uno nuevo toma el de los
+  que ya hay;
 * en las propiedades de una placa, su giro, su escala y el **firmware de cada
   MCU** (`<mcu ref>`).
 
 **Un sistema que ya existe se edita sin estropearlo**: solo cambia lo que se
 ha cambiado, y todo lo demás —los comentarios, las `<memoria>`, los
-`<jumper>`, las placas escritas dentro— queda igual. Las placas se nombran
-con rutas relativas a la carpeta del sistema; una que está en otra unidad de
-Windows se ofrece copiar junto a él. Lo que se dibuje en tramos y la posición
+`<jumper>`, las placas escritas dentro— queda igual. Una placa nueva se
+nombra **solo por su nombre** si así se encuentra —junto al sistema o en las
+**carpetas de búsqueda**, sin otra del mismo nombre antes (§3.1)— y si no,
+con su ruta relativa a la carpeta del sistema (calculada con las carpetas como
+están en el disco, sin enlaces simbólicos, como las resuelve `mcu-sim`); una que está en otra unidad de
+Windows y no se encuentra por su nombre se ofrece copiar junto a él.
+*Archivo ▸ Carpetas de búsqueda…* edita la lista de mcu-sim-build —la misma
+idea y el mismo diálogo que en la ventana, en su configuración
+(`carpetas_busqueda` de `mcu-sim-build.json`; sin ella, `placas/` de
+`mcu-sim`)—, que vale para leer los sistemas y para validarlos con `mcu-sim`;
+y *Archivo ▸ Abrir del catálogo…* abre una placa o un sistema de esas
+carpetas. Conviene que las dos listas sean la misma: un sistema guardado con
+las placas por su nombre se abre en la ventana si ella las encuentra. Lo que se dibuje en tramos y la posición
 de cada placa son los mismos que usa esta ventana en su ilustración.
 
 ---
@@ -575,7 +821,8 @@ se use. Las de hoy:
 | `--valida` | Solo comprueba el circuito, sin simular |
 | `--ondas` | Con la onda cuadrada de los relojes internos |
 
-Con la ventana no se ofrecen `--gui` —la pone ella— ni `--tiempo-real` —el
+Con la ventana no se ofrecen `--gui` —la pone ella—, `--buscar` —la pone ella
+también, una por cada carpeta de búsqueda (§3.1)— ni `--tiempo-real` —el
 ritmo lo dice ella—. Lo que no esté, en **A mano**. La referencia completa:
 `mcu-sim --help`, y `mcu-sim --help COMPONENTE` para una pieza.
 

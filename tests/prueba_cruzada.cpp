@@ -30,7 +30,15 @@
 // su doc/analisis_msp430.md): la MSP-EXP430FR4133 con la demo de TI, su vidrio
 // LCD1 como una imagen que cambia, el estado de la CPU (LPM0 en la G2ET, que no
 // es estar parada) y los puentes de J101 como interruptores; y los dibujos nuevos de
-// las LaunchPad FR5969, FR5994 y FR6989.
+// las LaunchPad FR5969, FR5994 y FR6989. Y G12, desde la rama logica (L3
+// de su doc/analisis_logica_7400.md): el banco del 74HC00, sus 12
+// observables de unidad `nivel`, un hilo en su dibujo por cada uno, y la NAND
+// en las muestras. Y G13, desde la fase B de su analizador lógico: las
+// sondas de `placas/sondas_demo.xml` pedidas con T_CAPTURA, y en T_CAMBIOS
+// cada flanco del reloj de 100 kHz y del contador, en su picosegundo. Y
+// G14, la fase C: lo mismo guardado en una `HistoriaOndas`, medido -100 kHz
+// al 50 %- y exportado a VCD, que dice lo mismo que el `--vcd` de mcu-sim en
+// la misma ejecución.
 //
 // Necesita un `mcu-sim` compilado y su árbol de fuentes, porque las placas y
 // los firmwares están allí. Se le dicen con dos variables de entorno:
@@ -50,7 +58,11 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QFile>
+#include <QTemporaryDir>
+
 #include "comun.h"
+#include "historia_ondas.h"
 #include "sesion.h"
 
 using namespace mcusim;
@@ -892,5 +904,180 @@ int main(int argc, char** argv)
                   std::string("con sus LED, su CPU y su dibujo, ") + b + ".svg");
         p.waitForFinished(30000);
     }
+    // -------------------------------------------------------------------------
+    std::printf("G12 Un chip logico: el 74HC00 del banco, con sus niveles\n");
+    {
+        Sesion s;
+        s.escucha(QHostAddress::LocalHost, 0);
+        int listos = 0, fines = 0;
+        quint64 t_inst = 0;
+        QHash<quint64, QHash<quint16, float>> m;
+        QObject::connect(&s, &Sesion::listo, [&] { ++listos; });
+        QObject::connect(&s, &Sesion::fin, [&](quint32, qint32, quint64) { ++fines; });
+        QObject::connect(&s, &Sesion::instantanea, [&](quint64 t, quint32) { t_inst = t; });
+        QObject::connect(&s, &Sesion::muestra, [&](quint16 id, float v) { m[t_inst][id] = v; });
+        QProcess p;
+        p.setWorkingDirectory(src);
+        p.start(sim, {"placas/logica_banco.xml", "--ms=80",
+                      "--gui", QStringLiteral("127.0.0.1:%1").arg(s.puerto())});
+        comprueba(espera([&] { return listos == 1; }, 20000), "saluda");
+        int a = -1, b = -1, y = -1, sa = -1, sb = -1, niveles = 0;
+        QStringList nombres;
+        for (const PiezaGui& pz : s.placa().piezas) {
+            if (pz.id == "B/SA" && !pz.mandos.isEmpty()) sa = pz.idx;
+            if (pz.id == "B/SB" && !pz.mandos.isEmpty()) sb = pz.idx;
+            if (pz.id != "U/U1") continue;
+            for (const ObservableGui& o : pz.observables) {
+                if (o.unidad != "nivel") continue;
+                ++niveles;
+                nombres << o.nombre;
+                if (o.nombre == "1A") a = o.id_obs;
+                if (o.nombre == "1B") b = o.id_obs;
+                if (o.nombre == "1Y") y = o.id_obs;
+            }
+        }
+        comprueba(niveles == 12 && a >= 0 && b >= 0 && y >= 0 && sa >= 0 && sb >= 0,
+                  "U/U1, el 74HC00, con sus 12 observables de unidad nivel, y los dos pulsadores");
+        // El dibujo de la placa U: un elemento U1.<observable> por nivel
+        const Sesion::Ilustracion* il = nullptr;
+        for (const auto& x : s.ilustraciones())
+            if (x.placas.contains("U")) il = &x;
+        bool todos = il != nullptr;
+        for (const QString& n : nombres) todos = todos && il->svg.contains("id=\"U1." + n.toUtf8() + "\"");
+        comprueba(todos, "y su dibujo trae, para cada uno, su hilo U1.<patilla>: lo que la ventana colorea");
+        s.suscribe(1000000, {quint16(a), quint16(b), quint16(y)});
+        // Los instantes, el primero absoluto y los demás desde el anterior
+        s.ordena(QVector<Orden>{{10000000ull, quint16(sa), 0, 1.f}, {0ull, quint16(sb), 0, 1.f},
+                                {30000000ull, quint16(sb), 0, 0.f}});
+        comprueba(s.arranca(RIT_LIBRE) && espera([&] { return fines == 1; }, 30000),
+                  "SA y SB pulsados a los 10 ms, SB suelto a los 40, y 80 ms simulados");
+        const auto t5 = m.value(5000000ull), t15 = m.value(15000000ull), t30 = m.value(30000000ull),
+                   t60 = m.value(60000000ull);
+        comprueba(t5.value(quint16(a), -1) == 0.f && t5.value(quint16(y), -1) == 4.f,
+                  "a los 5 ms: 1A a 0, y 1Y ≈ (4): ha cambiado al encender, hace menos de 1/60 s");
+        comprueba(t15.value(quint16(a), -1) == 4.f, "a los 15 ms, 1A ≈: dos cambios en el último 1/60 s, al encender y al pulsar");
+        comprueba(t30.value(quint16(a), -1) == 1.f && t30.value(quint16(b), -1) == 1.f &&
+                      t30.value(quint16(y), -1) == 0.f,
+                  "a los 30 ms, los dos pulsados: 1A y 1B a 1, y 1Y a 0");
+        comprueba(t60.value(quint16(b), -1) == 0.f && t60.value(quint16(y), -1) == 1.f,
+                  "y a los 60 ms, con SB suelto, 1Y otra vez a 1");
+        const bool acabo = p.state() == QProcess::NotRunning || p.waitForFinished(30000);
+        comprueba(acabo && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
+                  "y mcu-sim termina con codigo 0");
+    }
+    // -------------------------------------------------------------------------
+    std::printf("G13 Las sondas: T_CAPTURA y cada cambio en T_CAMBIOS\n");
+    {
+        Sesion s;
+        s.escucha(QHostAddress::LocalHost, 0);
+        int listos = 0, fines = 0;
+        QVector<QVector<QPair<quint64, int>>> ondas(3);
+        QStringList infos;
+        quint32 cap = 0;
+        bool contiguos = true;
+        quint64 hasta = 0;
+        QObject::connect(&s, &Sesion::listo, [&] { ++listos; });
+        QObject::connect(&s, &Sesion::fin, [&](quint32, qint32, quint64) { ++fines; });
+        QObject::connect(&s, &Sesion::aviso, [&](quint32 n, quint64, const QString&, const QString& x) {
+            if (n == N_INFO && x.startsWith("captura 3")) infos << x;
+        });
+        QObject::connect(&s, &Sesion::cambios, [&](quint32 c, quint64 t0, quint64 t1, quint64, quint64,
+                                                   const std::vector<Cambio>& r) {
+            cap = c;
+            if (t0 != hasta) contiguos = false;
+            hasta = t1;
+            for (const Cambio& x : r) {
+                auto& o = ondas[int(x.sonda)];
+                if (!o.isEmpty() && o.last().first == x.t_ps) o.last().second = x.clase;
+                else if (o.isEmpty() || o.last().second != x.clase) o.push_back({x.t_ps, int(x.clase)});
+            }
+        });
+        QProcess p;
+        p.setWorkingDirectory(src);
+        p.start(sim, {"placas/sondas_demo.xml", "--ms=1",
+                      "--gui", QStringLiteral("127.0.0.1:%1").arg(s.puerto())});
+        comprueba(espera([&] { return listos == 1; }, 20000), "saluda");
+        comprueba(s.captura(3, {"ck", "qa", "LD1.encendido"}), "captura() de ck, qa y LD1.encendido");
+        comprueba(s.arranca(RIT_LIBRE) && espera([&] { return fines == 1; }, 30000),
+                  "y 1 ms simulado");
+        comprueba(infos.size() == 1 && infos[0].contains("3 sondas") &&
+                      infos[0].contains("0 ck: nodo ck, digital"),
+                  "el modelo dice que es cada sonda");
+        comprueba(cap == 3 && contiguos && s.huecos() == 0,
+                  "los T_CAMBIOS, de la captura 3, uno detras de otro y sin huecos");
+        bool cada5 = ondas[0].size() > 150;
+        for (int k = 2; k < ondas[0].size(); ++k)
+            cada5 = cada5 && ondas[0][k].first - ondas[0][k - 1].first == 5000000ull;
+        comprueba(cada5, QString("ck, el reloj de 100 kHz: %1 cambios, cada 5 us exactos, en "
+                                 "picosegundos").arg(ondas[0].size()).toUtf8().constData());
+        comprueba(ondas[1].size() > 80 && ondas[1].size() * 2 >= ondas[0].size() - 4,
+                  "qa, la mitad de cambios que el reloj");
+        comprueba(ondas[2].size() > 4, "y LD1.encendido, un observable muestreado, tambien");
+        const bool acabo = p.state() == QProcess::NotRunning || p.waitForFinished(30000);
+        comprueba(acabo && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
+                  "y mcu-sim termina con codigo 0");
+    }
+    // -------------------------------------------------------------------------
+    std::printf("G14 Lo capturado, guardado, medido y exportado a VCD\n");
+    {
+        Sesion s;
+        s.escucha(QHostAddress::LocalHost, 0);
+        int listos = 0, fines = 0;
+        HistoriaOndas h;
+        QObject::connect(&s, &Sesion::listo, [&] { ++listos; });
+        QObject::connect(&s, &Sesion::fin, [&](quint32, qint32, quint64) { ++fines; });
+        QObject::connect(&s, &Sesion::cambios, [&](quint32 c, quint64 t0, quint64 t1, quint64 h0,
+                                                   quint64 h1, const std::vector<Cambio>& r) {
+            h.anade(c, t0, t1, h0, h1, r);
+        });
+        QTemporaryDir d;
+        const QString suyo = d.filePath("mcu-sim.vcd"), mio = d.filePath("ventana.vcd");
+        QProcess p;
+        p.setWorkingDirectory(src);
+        p.start(sim, {"placas/sondas_demo.xml", "--ms=2", "--vcd", suyo, "--sonda", "ck", "--sonda", "qa",
+                      "--sonda", "qd", "--gui", QStringLiteral("127.0.0.1:%1").arg(s.puerto())});
+        comprueba(espera([&] { return listos == 1; }, 20000), "saluda");
+        const QStringList sondas{"ck", "qa", "qd"};
+        h.empieza(14, sondas);
+        comprueba(s.captura(14, sondas) && s.arranca(RIT_LIBRE) && espera([&] { return fines == 1; }, 30000),
+                  "captura ck, qa y qd durante 2 ms");
+        p.waitForFinished(30000);
+        const HistoriaOndas::Medidas mck = h.mide(0, 0, 2e9), mqa = h.mide(1, 0, 2e9);
+        comprueba(std::fabs(mck.periodo_ps - 1e7) < 1 && std::fabs(mck.frecuencia_hz - 1e5) < 1e-3 &&
+                      std::fabs(mck.ciclo - 0.5) < 1e-9,
+                  QString("ck: periodo %1 ps, %2 Hz, ciclo %3").arg(mck.periodo_ps).arg(mck.frecuencia_hz)
+                      .arg(mck.ciclo).toUtf8().constData());
+        comprueba(std::fabs(mqa.periodo_ps - 2e7) < 1 && mqa.subidas * 2 >= mck.subidas - 2,
+                  "qa: periodo 20 us, la mitad de subidas");
+        QString e;
+        comprueba(h.exporta_vcd(mio, &e), "exportado a VCD");
+        // Los cambios de cada variable, por su nombre, de los dos VCD
+        auto lee = [](const QString& f) {
+            QHash<QString, QString> nombre;
+            QHash<QString, QVector<QPair<quint64, QString>>> o;
+            QFile fh(f);
+            if (!fh.open(QIODevice::ReadOnly)) return o;
+            quint64 t = 0;
+            for (const QByteArray& lb : fh.readAll().split('\n')) {
+                const QString l = QString::fromUtf8(lb).trimmed();
+                if (l.startsWith("$var")) {
+                    const QStringList x = l.split(' ', Qt::SkipEmptyParts);
+                    if (x.size() >= 5) nombre.insert(x[3], x[4]);
+                } else if (l.startsWith('#')) t = l.mid(1).toULongLong();
+                else if (!l.isEmpty() && QString("01zxZX").contains(l[0]) && nombre.contains(l.mid(1))) {
+                    auto& v = o[nombre.value(l.mid(1))];
+                    const QString x = l.left(1).toLower();
+                    if (v.isEmpty() || v.last().second != x) v.push_back({t, x});
+                }
+            }
+            return o;
+        };
+        const auto a = lee(suyo), b = lee(mio);
+        for (const QString& n : sondas)
+            comprueba(!a.value(n).isEmpty() && a.value(n) == b.value(n),
+                      QString("%1: los %2 cambios del VCD de la ventana son los del de mcu-sim (%3)")
+                          .arg(n).arg(b.value(n).size()).arg(a.value(n).size()).toUtf8().constData());
+    }
+
     return resultado();
 }

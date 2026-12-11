@@ -526,9 +526,25 @@ void VistaPlaca::traza_lineas()
         }
         return r.center();
     };
+    // De un acople de distinto tamaño, el conector grande es la caja de los
+    // pines que toca (`ocupados`): la línea sale de la mitad que se usa
+    QHash<QString, QRectF> cajas_acople;
+    for (const AcopleGui& ac : placa_.acoples) {
+        if (ac.grande.isEmpty() || ac.ocupados.isEmpty()) continue;
+        QRectF u;
+        for (const QString& q : ac.ocupados) {
+            const QRectF r = caja_de(ac.grande + QLatin1Char('.') + q);
+            if (!r.isNull()) u = u.isNull() ? r : u.united(r);
+        }
+        if (!u.isNull()) cajas_acople.insert(ac.grande, u);
+    }
+    auto caja_con = [&](const QString& ref) {
+        const auto it = cajas_acople.constFind(ref);
+        return it != cajas_acople.constEnd() ? *it : caja_de(ref);
+    };
     // La caja a la que llega la línea: la del pin, o su punto
     auto caja_linea = [&](const QString& ref) {
-        QRectF r = caja_de(ref);
+        QRectF r = caja_con(ref);
         if (r.isNull()) return en_escena(placa_de(ref));
         if (al_centro(ref)) return QRectF(punto_pin(ref), QSizeF(0, 0));
         return r;
@@ -541,7 +557,7 @@ void VistaPlaca::traza_lineas()
         return trazado::enganche(r, hacia);
     };
     auto centro = [&](const QString& ref) {
-        QRectF r = caja_de(ref);
+        QRectF r = caja_con(ref);
         if (r.isNull()) r = en_escena(placa_de(ref));
         return r.center();
     };
@@ -621,6 +637,8 @@ void VistaPlaca::traza_lineas()
         const QColor col = colores[k % 6];
         QString como = ac.espejo ? tr(" (en espejo)")
                      : ac.conectores.size() > 2 ? tr(" (en pila)") : QString();
+        if (ac.giro) como += tr(", girado 180°");
+        if (!ac.primer_pin.isEmpty()) como += tr(", desde el pin %1 de %2").arg(ac.primer_pin, ac.grande);
         for (int i = 0; i + 1 < ac.conectores.size(); ++i)
             traza(ac.conectores[i], ac.conectores[i + 1], false, col,
                   QStringLiteral("%1 ⇄ %2").arg(ac.conectores[i], ac.conectores[i + 1]) + como);
@@ -871,7 +889,42 @@ void VistaPlaca::prepara(Capa& cp)
                 w.intensidad = o.id_obs;
                 w.i_max = std::max(std::abs(o.min), std::abs(o.max));
             }
-            if (o.interesante && !o.alarma && !es_01(o)) rotulos.push_back(&o);
+            if (o.interesante && !o.alarma && !es_01(o) && o.unidad != QLatin1String("nivel"))
+                rotulos.push_back(&o);
+        }
+        // Los niveles: su elemento, <pieza>.<observable>, del de la tabla o
+        // del nombre de la pieza
+        for (const ObservableGui& o : pz.observables) {
+            if (o.unidad != QLatin1String("nivel")) continue;
+            QString el = id_de_nivel(e.elemento, o.nombre);
+            if (!cp.dibujo->existe(el)) el = id_de_nivel(pz.id_local, o.nombre);
+            if (!cp.dibujo->existe(el)) continue;
+            Viva::Nivel n;
+            n.id = quint16(o.id_obs);
+            n.elemento = el;
+            n.caja = cp.dibujo->caja(el);
+            // Un hilo es largo y fino; lo demás, una casilla
+            n.hilo = std::max(n.caja.width(), n.caja.height()) >= 4 * std::min(n.caja.width(), n.caja.height());
+            n.marca = new QGraphicsRectItem(n.caja, cp.raiz);
+            n.marca->setPen(Qt::NoPen);
+            n.marca->setZValue(5);
+            n.marca->setVisible(false);
+            n.marca->setAcceptedMouseButtons(Qt::NoButton);
+            n.marca->setToolTip(QStringLiteral("%1.%2").arg(pz.id_local, o.nombre));
+            n.texto = new QGraphicsSimpleTextItem(QStringLiteral("X"), cp.raiz);
+            QFont f = n.texto->font();
+            f.setPixelSize(20);
+            f.setBold(true);
+            n.texto->setFont(f);
+            n.texto->setZValue(6);
+            n.texto->setVisible(false);
+            n.texto->setAcceptedMouseButtons(Qt::NoButton);
+            // El alto: el de la letra de los rótulos del dibujo en un hilo, y
+            // el 70 % de la casilla
+            const double alto = n.hilo ? std::max(lienzo.height() / 30.0, 4.0 * std::min(n.caja.width(), n.caja.height()))
+                                       : 0.7 * n.caja.height();
+            n.texto->setScale(alto / n.texto->boundingRect().height());
+            w.niveles.push_back(n);
         }
         // El efecto: el de la tabla, si lo dice; si no, el de la declaración
         w.efecto = e.efecto;
@@ -1205,6 +1258,8 @@ void VistaPlaca::pon_valor(quint16 id_obs, float valor)
             coloca_etiqueta(t);
         }
     }
+    for (Viva::Nivel& n : w.niveles)
+        if (n.id == id_obs) pinta_nivel(n, valor);
     const int fila = w.display.indexOf(int(id_obs));
     if (fila >= 0) {
         QGraphicsSimpleTextItem* t = w.cifras[fila];
@@ -1346,6 +1401,80 @@ void VistaPlaca::repinta(Viva& w)
     }
     const QString a = l.join(QLatin1Char('\n'));
     if (w.item->toolTip() != a) w.item->setToolTip(a);
+}
+
+QString VistaPlaca::texto_de_nivel(float v)
+{
+    switch (int(std::lround(v))) {
+    case 0: return QStringLiteral("0");
+    case 1: return QStringLiteral("1");
+    case 3: return QStringLiteral("Z");
+    case 4: return QString(QChar(0x2248));     // ≈, conmutando
+    default: return QStringLiteral("X");
+    }
+}
+
+QColor VistaPlaca::color_de_nivel(float v)
+{
+    switch (int(std::lround(v))) {
+    case 0: return QColor(0x15, 0x65, 0xc0);   // azul
+    case 1: return QColor(0x2e, 0x7d, 0x32);   // verde
+    case 3: return QColor(0x9e, 0x9e, 0x9e);   // gris: suelto
+    case 4: return QColor(0xef, 0x8f, 0x00);   // ámbar: conmutando
+    default: return QColor(0xc6, 0x28, 0x28);  // rojo: X
+    }
+}
+
+QString VistaPlaca::id_de_nivel(const QString& elemento, const QString& observable)
+{
+    QString o;
+    for (const QChar c : observable) {
+        if (c == QLatin1Char('\'')) o += QLatin1Char('p');
+        else if (c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char('-')) o += c;
+        else o += QLatin1Char('_');
+    }
+    return elemento + QLatin1Char('.') + o;
+}
+
+void VistaPlaca::pinta_nivel(Viva::Nivel& n, float v)
+{
+    const QColor c = color_de_nivel(v);
+    n.marca->setBrush(c);
+    n.marca->setVisible(true);
+    n.texto->setText(texto_de_nivel(v));
+    n.texto->setBrush(n.hilo ? c : QColor(Qt::white));
+    const QRectF b = n.texto->boundingRect();
+    const double k = n.texto->scale();
+    // Un hilo: el valor ENCIMA, centrado; una casilla: DENTRO
+    const double x = n.caja.center().x() - b.width() * k / 2;
+    const double y = n.hilo ? n.caja.top() - b.height() * k
+                            : n.caja.center().y() - b.height() * k / 2;
+    n.texto->setPos(x, y);
+    n.texto->setVisible(true);
+}
+
+int VistaPlaca::niveles(const QString& placa_id, bool todas) const
+{
+    int k = 0;
+    for (const Viva& w : vivas_)
+        if (todas || w.capa->placa_id == placa_id) k += int(w.niveles.size());
+    return k;
+}
+
+QGraphicsRectItem* VistaPlaca::marca_nivel(quint16 id_obs) const
+{
+    for (const Viva& w : vivas_)
+        for (const Viva::Nivel& n : w.niveles)
+            if (n.id == id_obs) return n.marca;
+    return nullptr;
+}
+
+QGraphicsSimpleTextItem* VistaPlaca::texto_nivel(quint16 id_obs) const
+{
+    for (const Viva& w : vivas_)
+        for (const Viva::Nivel& n : w.niveles)
+            if (n.id == id_obs) return n.texto;
+    return nullptr;
 }
 
 void VistaPlaca::parpadea()
@@ -1966,8 +2095,77 @@ void VistaPlaca::wheelEvent(QWheelEvent* e)
     QGraphicsView::wheelEvent(e);
 }
 
+namespace {
+// Un menú que no se cierra al elegir una sonda: el tick se ve ponerse y
+// quitarse. Lo demás -los mandos- se cierra como siempre
+class MenuSondas : public QMenu {
+public:
+    using QMenu::QMenu;
+protected:
+    void mouseReleaseEvent(QMouseEvent* e) override
+    {
+        QAction* a = actionAt(e->pos());
+        if (a && a->isEnabled() && a->property("sonda").isValid()) {
+            a->trigger();
+            e->accept();
+            return;
+        }
+        QMenu::mouseReleaseEvent(e);
+    }
+    void keyPressEvent(QKeyEvent* e) override
+    {
+        QAction* a = activeAction();
+        if (a && a->isEnabled() && a->property("sonda").isValid() &&
+            (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter || e->key() == Qt::Key_Space)) {
+            a->trigger();
+            e->accept();
+            return;
+        }
+        QMenu::keyPressEvent(e);
+    }
+};
+}
+
+// Las sondas que hay en ese punto: lo que dejan ver las piezas de debajo y
+// los nodos de las patillas dibujadas de debajo. Una patilla dibujada es el
+// elemento `<pieza>.<patilla>` del dibujo de su placa -el pin `P1.TX` de un
+// conector-; su nodo, el de T_PLACA, con su placa delante en un sistema
+QStringList VistaPlaca::sondas_en(const QPoint& p) const
+{
+    QStringList l;
+    for (const int i : vivas_en(p)) {
+        const PiezaGui* pz = nullptr;
+        for (const PiezaGui& x : placa_.piezas)
+            if (x.idx == vivas_[i].pieza) pz = &x;
+        if (!pz) continue;
+        for (const ObservableGui& o : pz->observables) {
+            const QString t = pz->id + QLatin1Char('.') + o.nombre;
+            if (!l.contains(t)) l << t;
+        }
+    }
+    const QPointF sp = mapToScene(p);
+    for (const PiezaGui& pz : placa_.piezas) {
+        const Capa* c = capa(pz.placa, false);
+        if (!c || !pz.visible) continue;
+        for (const PatillaGui& pt : pz.patillas) {
+            if (pt.nodo.isEmpty()) continue;
+            const QString el = pz.id_local + QLatin1Char('.') + pt.nombre;
+            if (!c->dibujo->existe(el)) continue;
+            // Medio milímetro de holgura: un pin de 1 mm se acierta
+            const QRectF r = c->raiz->mapRectToScene(c->dibujo->caja(el));
+            const double h = 0.5 / std::max(mm_de(*c), 1e-9) * escala(*c);
+            if (!r.adjusted(-h, -h, h, h).contains(sp)) continue;
+            const QString n = pz.placa.isEmpty() || pt.nodo.contains(QLatin1Char('/'))
+                                  ? pt.nodo : pz.placa + QLatin1Char('/') + pt.nodo;
+            if (!l.contains(n)) l << n;
+        }
+    }
+    return l;
+}
+
 // Todos los mandos de la pieza, con el botón derecho. Apagados si el modelo
-// no espera ni corre, pero se ven: así se sabe qué tiene.
+// no espera ni corre, pero se ven: así se sabe qué tiene. Y detrás, las
+// sondas del analizador lógico que hay en ese punto, con un tick las elegidas
 void VistaPlaca::contextMenuEvent(QContextMenuEvent* e)
 {
     if (edicion_) {
@@ -1979,15 +2177,18 @@ void VistaPlaca::contextMenuEvent(QContextMenuEvent* e)
         return;
     }
     const int i = viva_en(e->pos());
-    if (i < 0 || vivas_[i].mandos.isEmpty()) {
+    const QStringList sondas = sondas_en(e->pos());
+    const bool hay_mandos = i >= 0 && !vivas_[i].mandos.isEmpty();
+    if (!hay_mandos && sondas.isEmpty()) {
         QGraphicsView::contextMenuEvent(e);
         return;
     }
-    Viva& w = vivas_[i];
-    auto* menu = new QMenu(this);
-    menu->setObjectName(QStringLiteral("menu:%1").arg(w.pieza));
-    menu->addSection(w.ayuda.section(QLatin1Char('\n'), 0, 0));
-    for (int m = 0; m < w.mandos.size(); ++m) {
+    auto* menu = new MenuSondas(this);
+    menu->setObjectName(hay_mandos ? QStringLiteral("menu:%1").arg(vivas_[i].pieza)
+                                   : QStringLiteral("menu:sondas"));
+    for (int m = 0; hay_mandos && m < vivas_[i].mandos.size(); ++m) {
+        Viva& w = vivas_[i];
+        if (m == 0) menu->addSection(w.ayuda.section(QLatin1Char('\n'), 0, 0));
         const MandoGui& md = w.mandos[m];
         if (md.tipo == QLatin1String("continuo") || md.tipo == QLatin1String("discreto")) {
             auto* a = new QWidgetAction(menu);
@@ -2012,8 +2213,29 @@ void VistaPlaca::contextMenuEvent(QContextMenuEvent* e)
             }
         });
     }
+    if (!sondas.isEmpty()) {
+        menu->addSection(tr("Sondas del analizador"));
+        for (const QString& t : sondas) {
+            QAction* a = menu->addAction(t);
+            a->setObjectName(QStringLiteral("sonda:%1").arg(t));
+            a->setProperty("sonda", t);
+            a->setCheckable(true);
+            a->setChecked(sondas_.contains(t));
+            a->setToolTip(tr("Un clic la elige para el analizador logico, o la quita"));
+            connect(a, &QAction::toggled, this, [this, t](bool si) {
+                if (si && !sondas_.contains(t)) sondas_ << t;
+                if (!si) sondas_.removeAll(t);
+                emit alterna_sonda(t, si);
+            });
+        }
+    }
     abre_menu(menu, e->globalPos());
     e->accept();
+}
+
+void VistaIlustracion::pon_sondas(const QStringList& elegidas)
+{
+    if (vista_) vista_->pon_sondas(elegidas);
 }
 
 void VistaPlaca::activa_mandos(bool si)
@@ -2247,6 +2469,7 @@ VistaIlustracion::VistaIlustracion(const PlacaGui& placa, QWidget* padre)
     vista_ = new VistaPlaca(placa_, this);
     vista_->setObjectName(QStringLiteral("vista:"));
     connect(vista_, &VistaPlaca::orden, this, &VistaIlustracion::orden);
+    connect(vista_, &VistaPlaca::alterna_sonda, this, &VistaIlustracion::alterna_sonda);
     // Plan §34: arriba, el botón «Edición», que se queda pulsado, y lo que se
     // puede hacer con él
     {
@@ -2367,6 +2590,22 @@ VistaIlustracion::VistaIlustracion(const PlacaGui& placa, QWidget* padre)
         barra->addWidget(copiar_xml_);
         barra->addWidget(guardar_xml_);
         barra->addStretch(1);
+        // Fase L3: la leyenda de los niveles, solo con hilos de nivel a la vista
+        leyenda_ = new QLabel(this);
+        leyenda_->setObjectName(QStringLiteral("leyenda_niveles"));
+        {
+            QStringList t;
+            for (float v : {1.f, 0.f, 2.f, 3.f, 4.f})
+                t << QStringLiteral("<b style=\"color:%1\">%2</b>")
+                         .arg(VistaPlaca::color_de_nivel(v).name(), VistaPlaca::texto_de_nivel(v).toHtmlEscaped());
+            leyenda_->setText(tr("Niveles: %1").arg(t.join(QStringLiteral(" &nbsp;"))));
+        }
+        leyenda_->setToolTip(tr("Sobre cada hilo de un chip lógico, el nivel que ve el chip: 1, 0, X "
+                                "(indeterminado: entre VIL y VIH, o al aire), Z (suelto: alta "
+                                "impedancia o sin alimentación) y ≈ (ha cambiado más de una vez en "
+                                "el último 1/60 s: conmutando)"));
+        leyenda_->setVisible(false);
+        barra->addWidget(leyenda_);
         barra->addWidget(ajustar_);
         // Plan §40: UN «Abrir dibujo...», con las placas en un desplegable a su
         // izquierda, en vez de uno en la fila de cada placa
@@ -2519,7 +2758,13 @@ bool VistaIlustracion::pon_dibujo(const QString& placa_id, const QByteArray& svg
     r.informe->setText((inf.resumen() + en_bandeja).toHtmlEscaped());
     r.informe->setToolTip(det.join(QLatin1Char('\n')));
     r.informe->setEnabled(true);
+    actualiza_leyenda();
     return true;
+}
+
+void VistaIlustracion::actualiza_leyenda()
+{
+    if (leyenda_) leyenda_->setVisible(vista_->niveles() > 0);
 }
 
 void VistaIlustracion::pon_valor(quint16 id_obs, float valor)

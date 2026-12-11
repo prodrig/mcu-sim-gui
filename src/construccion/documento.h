@@ -15,6 +15,15 @@
 //   * cada CONEXIÓN entre dos terminales, `ID.terminal` -en un MCU, el
 //     terminal es la POSICIÓN de la patilla: u0.21-, su trazado (curva o
 //     tramos, con el eje del primer tramo y los codos en mm) y si se ve;
+//   * los OTROS ELEMENTOS de un <componente> que no son <pin> -los <retardo>
+//     de una Logica-, tal cual, con sus atributos en orden: los que la ficha
+//     de su tipo declara con <hijo>;
+//   * sus REFERENCIAS a otras piezas, los <ref nombre componente> (el Carro
+//     de un FinalCarrera, el CanWire de un CanTransceiver), en orden;
+//   * de la placa: sus CADENAS MECÁNICAS (<transmision id cadena>), su tabla
+//     <ilustracion>, su <vista3d> y su <analizador>, estas tres TAL CUAL -el
+//     elemento entero, con sus comentarios-, sus otros atributos (giro, escala, lienzo...) y
+//     su DIBUJO PROPIO, si no usa el que compone mcu-sim-build;
 //   * el MARCO de la placa (mm), o nulo para el que abarca todo;
 //   * las redes que son BUS (varias piezas que conducen en el mismo nodo): por
 //     uno cualquiera de sus terminales.
@@ -27,6 +36,33 @@
 #include <QVector>
 
 namespace mcusim::build {
+
+// Un elemento dentro de un <componente> que no es <pin>: <retardo pin="1OE"
+// tpzh="18"/>. Sin hijos ni texto
+struct Hijo {
+    QString nombre;
+    QVector<QPair<QString, QString>> atributos;     // en el orden del XML
+    bool operator==(const Hijo& o) const { return nombre == o.nombre && atributos == o.atributos; }
+};
+// Una línea de XML, `<retardo pin="1OE" tpzh="18"/>`
+QString xml_hijo(const Hijo& h);
+// Los elementos de un texto con varios, uno tras otro (lo que se escribe en
+// el panel de propiedades). Vacío y `error` si no se entiende, si alguno no
+// se llama `nombre` (vacío: cualquiera) o si lleva algo dentro
+QVector<Hijo> lee_hijos(const QString& texto, const QString& nombre, QString* error = nullptr);
+
+// Un <ref nombre="carro" componente="CX"/>
+struct Referencia {
+    QString nombre, componente;
+    bool operator==(const Referencia& o) const { return nombre == o.nombre && componente == o.componente; }
+};
+
+// Una <transmision id="TX" cadena="MOTX AX HX CX"/>: no se dibuja, es un eje
+struct Transmision {
+    QString id;
+    QStringList cadena;
+    bool operator==(const Transmision& o) const { return id == o.id && cadena == o.cadena; }
+};
 
 struct Instancia {
     enum Clase { Pieza, Mcu };
@@ -44,6 +80,12 @@ struct Instancia {
     // Sus terminales, si la biblioteca no conoce el tipo (G11: la fuente ya no
     // está): los de sus <pin>, y se dibuja con el glifo genérico
     QStringList sueltos;
+    QVector<Hijo> hijos;             // sus <retardo>...: los otros elementos dentro
+    QVector<Referencia> refs;        // sus <ref>
+    QString ref(const QString& nombre) const {
+        for (const Referencia& r : refs) if (r.nombre == nombre) return r.componente;
+        return {};
+    }
     bool operator==(const Instancia& o) const;
 };
 
@@ -73,6 +115,16 @@ struct Documento {
     bool    cabecera_propia = false;
     QString cabecera;
     QMap<QString, QString> prefijos;
+    // Lo que no son patillas (§3.6 de doc/analisis_build.md)
+    QVector<Transmision> transmisiones;
+    QString ilustracion;             // <ilustracion>...</ilustracion>, tal cual; vacío: no hay
+    QString vista3d;                 // <vista3d ...>...</vista3d>, tal cual
+    QString analizador;              // <analizador>...</analizador> (fase G del analizador lógico), tal cual
+    QVector<QPair<QString, QString>> atributos_placa;   // los de <placa> salvo nombre e ilustracion
+    // El dibujo propio de la placa: la ruta ABSOLUTA del SVG (o, si no se
+    // sabe dónde está la placa, la de su ilustracion=, tal cual). Vacío: el
+    // que compone mcu-sim-build, que entonces se escribe junto al XML
+    QString dibujo;
 
     int indice(const QString& id) const;
     Instancia* instancia(const QString& id);
@@ -80,16 +132,25 @@ struct Documento {
     bool operator==(const Documento& o) const;
     bool operator!=(const Documento& o) const { return !(*this == o); }
 
-    // Quitar una instancia quita sus conexiones
+    // Quitar una instancia quita sus conexiones, y también lo que la nombra:
+    // las <ref> a ella, su sitio en las cadenas (y la cadena que se queda
+    // vacía) y, de la <ilustracion> y la <vista3d>, los elementos con su pieza=
     void quita(const QString& id);
-    // Renombrar una instancia renombra sus conexiones
+    // Renombrar una instancia renombra sus conexiones, las <ref> a ella, las
+    // cadenas y los pieza= de la <ilustracion> y la <vista3d>
     void renombra(const QString& viejo, const QString& nuevo);
+    int transmision(const QString& id) const;
     // ¿Hay ya una conexión entre los dos?
     bool conectados(const QString& a, const QString& b) const;
 };
 
 // El id de un terminal `ID.terminal`, y el terminal
 QString id_de(const QString& ref);
+
+// En el texto de una <ilustracion> o una <vista3d>: cambia pieza="viejo" por
+// pieza="nuevo"; o quita los elementos con pieza="id"
+QString renombra_pieza_en(QString bloque, const QString& viejo, const QString& nuevo);
+QString quita_pieza_de(QString bloque, const QString& id);
 QString terminal_de(const QString& ref);
 
 // ¿Vale `id` para una pieza nueva? Vacío si sí; si no, por qué. No puede

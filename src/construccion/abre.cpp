@@ -1,5 +1,8 @@
 #include "abre.h"
 
+#include "carpetas_busqueda.h"
+
+#include <QDir>
 #include <QRegularExpression>
 #include <QXmlStreamReader>
 
@@ -120,8 +123,11 @@ Comentarios comentarios_de(const QString& t)
             const int c = int(t.indexOf(QStringLiteral("</%1>").arg(tag), fin_tag));
             if (c < 0) break;
             fin = c + tag.size() + 3;
-            // Los comentarios de dentro se pierden
-            auto it = re_com.globalMatch(t.mid(fin_tag + 1, c - fin_tag - 1));
+            // Los comentarios de dentro se pierden, salvo en la <ilustracion>
+            // y la <vista3d>, que se copian tal cual
+            const bool tal_cual = tag == QLatin1String("ilustracion") || tag == QLatin1String("vista3d") ||
+                                  tag == QLatin1String("analizador");
+            auto it = re_com.globalMatch(tal_cual ? QString() : t.mid(fin_tag + 1, c - fin_tag - 1));
             while (it.hasNext()) {
                 const auto m = it.next();
                 const int de = fin_tag + 1 + int(m.capturedStart());
@@ -132,7 +138,11 @@ Comentarios comentarios_de(const QString& t)
         QString clave;
         if (tag == QLatin1String("build")) {
             clave = QStringLiteral("build");
-        } else if (tag == QLatin1String("mcu") || tag == QLatin1String("nodo") || tag == QLatin1String("componente")) {
+        } else if (tag == QLatin1String("ilustracion") || tag == QLatin1String("vista3d") ||
+                   tag == QLatin1String("analizador")) {
+            clave = tag;
+        } else if (tag == QLatin1String("mcu") || tag == QLatin1String("nodo") || tag == QLatin1String("componente") ||
+                   tag == QLatin1String("transmision")) {
             const auto m = re_id.match(apertura);
             if (m.hasMatch()) clave = tag + QLatin1Char(':') + m.captured(1);
         }
@@ -179,7 +189,20 @@ Comentarios comentarios_de(const QString& t)
 
 // --- Abrir -------------------------------------------------------------------
 
-Abierta abre_placa(const QString& texto, const Catalogo& c)
+QStringList pon_comentarios(const QString& texto, Documento& d)
+{
+    const Comentarios cm = comentarios_de(texto);
+    d.cabecera_propia = cm.cabecera != cabecera_por_omision(d.nombre);
+    d.cabecera = d.cabecera_propia ? cm.cabecera : QString();
+    d.prefijos.clear();
+    for (auto it = cm.prefijos.cbegin(); it != cm.prefijos.cend(); ++it) {
+        if (it.key() == QLatin1String("build") && it.value() == QLatin1String(PREFIJO_BUILD)) continue;
+        d.prefijos.insert(it.key(), it.value());
+    }
+    return cm.perdidos;
+}
+
+Abierta abre_placa(const QString& texto, const Catalogo& c, const QString& carpeta)
 {
     Abierta ab;
     auto falla = [&](const QString& e) {
@@ -234,6 +257,18 @@ Abierta abre_placa(const QString& texto, const Catalogo& c)
         return i;
     };
     (void)componente_de;
+    // Los <retardo>... de un <componente>: los que su ficha admite. Los demás
+    // se dicen, y se pierden al exportar
+    auto hijos_de = [&](const PlacaLeida::Componente& co) {
+        const QStringList no = hijos_no_admitidos(co, c);
+        if (!no.isEmpty())
+            ab.avisos << QStringLiteral("%1: lleva %2, que un %3 no admite: se pierde al exportarla")
+                             .arg(co.id, no.join(QStringLiteral(", ")), co.tipo);
+        QVector<Hijo> r;
+        for (const Hijo& h : co.hijos)
+            if (!no.contains(QLatin1Char('<') + h.nombre + QLatin1Char('>'))) r.push_back(h);
+        return r;
+    };
 
     QRectF marco;
     bool hay_build = false;
@@ -267,9 +302,12 @@ Abierta abre_placa(const QString& texto, const Catalogo& c)
             i.giro = int(num(at, "giro")) % 360;
             i.escala = num(at, "escala", 1.0);
             i.detalle = at.value(QLatin1String("dibujo")) == QLatin1String("detalle");
-            if (co)
+            if (co) {
                 for (auto it = co->atributos.cbegin(); it != co->atributos.cend(); ++it)
                     i.atributos.insert(it.key(), it.value());
+                i.hijos = hijos_de(*co);
+                i.refs = co->refs;
+            }
             d.instancias.push_back(i);
         } else if (dentro && x.name() == QLatin1String("conexion")) {
             Conexion k;
@@ -319,6 +357,8 @@ Abierta abre_placa(const QString& texto, const Catalogo& c)
         auto i = instancia_de(QString(), co.tipo, false, &co, &aviso);
         if (!aviso.isEmpty()) ab.avisos << co.id + QStringLiteral(": ") + aviso;
         i->atributos = co.atributos;
+        i->hijos = hijos_de(co);
+        i->refs = co.refs;
         a_la_bandeja(*i, co.id);
     }
     if (!ab.bandeja.isEmpty())
@@ -462,18 +502,17 @@ Abierta abre_placa(const QString& texto, const Catalogo& c)
         if (!t.isEmpty()) d.bus << t;
     }
 
+    // Lo que no son patillas, y el dibujo propio
+    copia_placa(p, d);
+    if (!p.ilustracion.isEmpty())
+        d.dibujo = carpeta.isEmpty() ? p.ilustracion : ruta_desde(carpeta, p.ilustracion);
+
     // Los comentarios
-    const Comentarios cm = comentarios_de(texto);
-    d.cabecera_propia = cm.cabecera != cabecera_por_omision(d.nombre);
-    if (d.cabecera_propia) d.cabecera = cm.cabecera;
-    for (auto it = cm.prefijos.cbegin(); it != cm.prefijos.cend(); ++it) {
-        if (it.key() == QLatin1String("build") && it.value() == QLatin1String(PREFIJO_BUILD)) continue;
-        d.prefijos.insert(it.key(), it.value());
-    }
-    ab.perdidos = cm.perdidos;
+    ab.perdidos = pon_comentarios(texto, d);
     if (!ab.perdidos.isEmpty())
         ab.avisos << QStringLiteral("%1 comentarios no están justo encima de un <mcu>, un <nodo>, un "
-                                    "<componente> o el <build>, y se pierden al exportar:\n    %2")
+                                    "<componente>, una <transmision>, la <ilustracion>, la <vista3d>, el <analizador> o el "
+                                    "<build>, y se pierden al exportar:\n    %2")
                          .arg(ab.perdidos.size()).arg(ab.perdidos.join(QStringLiteral("\n    ")));
     return ab;
 }

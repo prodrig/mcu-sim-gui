@@ -26,6 +26,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -115,7 +116,8 @@ struct EnlaceTabla {
 struct ConectorGui {
     QString ref;              // "N/CN5"
     int     filas = 1, columnas = 0;
-    bool    zigzag = true;    // numeracion="zigzag" (o "filas")
+    bool    zigzag = true;    // numeracion="zigzag" (o "filas", o "dip")
+    bool    dip = false;      // numeracion="dip": en U, como un DIP o su zócalo
     int     acople = -1;      // índice en PlacaGui::acoples, o -1 si al aire
     // Plan §44: los pines salen de lado, por el borde -una tira acodada-. Un
     // hilo llega al codo de un pin acodado y al centro de uno derecho (§46)
@@ -149,6 +151,16 @@ struct AcopleGui {
     QStringList conectores;   // "N/CN5", "S/J5"
     QStringList placas;       // "N", "S"
     bool        espejo = false;
+    // giro="180": una de las dos placas se ve desde abajo y la unión entre
+    // pines va girada 180 grados (mcu-sim mira que todos los acoples entre
+    // las mismas dos placas tengan el mismo giro)
+    bool        giro = false;
+    // De dos conectores de distinto tamaño (mcu-sim, su
+    // doc/analisis_acople_compatible.md): el pin del grande donde cae el 1
+    // del pequeño, el grande y sus pines que tocan algo. La línea del acople
+    // engancha a esos pines, no a todo el conector. Vacíos en uno de siempre
+    QString     primer_pin, grande;
+    QStringList ocupados;
 };
 struct HiloGui {
     QString a, b;             // "N/CN9.2", "S/J9.1"
@@ -173,6 +185,16 @@ struct Vista3dGui {
     QVector<Elemento3dGui> elementos;
 };
 
+// El <analizador> de la placa o del sistema (fase G del analizador lógico,
+// doc/analisis_analizador_logico.md de mcu-sim, §18): lo que trae puesto
+struct AnalizadorGui {
+    bool        hay = false;
+    bool        hay_completa = false, completa = false;
+    QStringList sondas;              // como --sonda: «qd», «clr:analogica:0.01»
+    QStringList decodificadores;     // «uart rx=PA2 baud=115200 8N1»
+    QMap<QString, QString> disparo;  // sus atributos; vacío si no hay
+};
+
 struct PlacaGui {
     QString           nombre;
     // Vacías en una placa suelta: es como se sabe que esto es un sistema.
@@ -193,6 +215,8 @@ struct PlacaGui {
     QVector<RutaGui>     rutas;
     // Las vistas 3D: una por placa que la declare
     QVector<Vista3dGui>  vistas3d;
+    // El analizador lógico que trae (fase G)
+    AnalizadorGui        analizador;
     // La tabla de una placa: su id en el sistema, o vacío si no lo es
     QVector<EnlaceTabla> tabla_de(const QString& placa_id) const;
     bool es_sistema() const { return !placas.isEmpty(); }

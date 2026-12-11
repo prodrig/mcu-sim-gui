@@ -360,11 +360,55 @@ casos:
 ### 3.6 Lo que no son patillas
 
 `<ref>`, `<transmision>`, `<vista3d>`, `<ilustracion>`, `conectada`,
-`visible` y `contenido` no se dibujan. En una placa nueva, las referencias
+`visible` y `contenido` no se dibujan (desde la rama `logica`, los cuatro
+primeros se conservan y se editan: ver abajo). En una placa nueva, las referencias
 se editan en el panel de propiedades, con una lista de las piezas
 compatibles, y el resto en un apartado «Avanzado». En una placa existente,
 **lo que el editor no entiende se conserva tal cual**: es la consecuencia
 natural de editar como texto.
+
+**Los elementos hijos que la ficha admite** (los `<retardo>` de una
+`Logica`; §4.2) sí se conservan en una placa hecha con `mcu-sim-build`, desde
+la rama `logica`: `lee_placa` guarda cada elemento de dentro de un
+`<componente>` que no es `<pin>` ni `<ref>` (`PlacaLeida::Componente::hijos`),
+con sus atributos en orden; al abrir o reconstruir, la instancia se queda los
+que su ficha declara (`Instancia::hijos`), y los que no, se avisan y se
+pierden al exportar (o, sin `<build>`, la placa no se reconstruye). Se
+exportan tras los `<pin>`, tal cual, y se editan en el panel de
+propiedades: un cuadro por clase de elemento, uno por línea en XML, con
+*Aplicar* (`lee_hijos` dice qué está mal). Una placa con `<retardo>` se
+reabre y se vuelve a exportar con los mismos bytes (`prueba_reabre`).
+
+**`<ref>`, `<transmision>`, `<ilustracion>`, `<vista3d>` y el dibujo propio**
+(rama `logica`, 03-12-2026: para poder editar la `fresadora_3020`):
+
+| Qué | En el documento | Al exportar | En el panel | Al renombrar / borrar la pieza |
+| :--- | :--- | :--- | :--- | :--- |
+| `<ref nombre componente>` | `Instancia::refs`, en orden | tras los `<pin>` y los hijos | por cada referencia de la ficha, una lista con las piezas **de su tipo** (`<referencia tipo>`, §4.2); «e0, e1 ...» de una `Transmision` no | se sigue / se quita |
+| `<transmision id cadena>` | `Documento::transmisiones` | cada una **tras la última pieza de su cadena** | en la placa, como XML, con *Aplicar*: solo `id` y `cadena`, con piezas que estén y un id libre | se sigue / sale de la cadena; vacía, se va |
+| `<ilustracion>`, `<vista3d>` | el elemento entero, **tal cual**, con sus comentarios | tras los componentes | en la placa, como XML, con *Aplicar* (bien formado y del nombre que toca) | `pieza=` se sigue (no `elemento=`, que es del dibujo) / se quitan los `<enlace>`, `<solido>` y `<superficie>` con su `pieza=` |
+| `<analizador>` (fase G del analizador lógico, 09-12-2026) | el elemento entero, **tal cual**, con sus comentarios | tras la `<vista3d>` | en la placa, como XML, con *Aplicar*, igual | no se sigue: una `<sonda ref>` a una pieza renombrada o borrada la dice `mcu-sim` al validar |
+| atributos de `<placa>` (`giro`, `escala`, `lienzo`...) | `Documento::atributos_placa` | tal cual | — | — |
+| el **dibujo propio** | `Documento::dibujo`, la ruta absoluta del SVG | `<placa ilustracion="...">`, **relativa** a donde se escribe —con las carpetas como están en el disco, sin enlaces simbólicos: en macOS, `/var` es `/private/var`, y un `../` subiría por otro sitio (`ruta_relativa` y `ruta_desde`, en `carpetas_busqueda.h`; lo mismo el `fichero=` de las placas de un sistema, y `busca_placa` lo lee así cuando lleva `..`)—; y el SVG compuesto **no se escribe** | en la placa, «Dibujo propio»: desmarcarlo pasa al compuesto | — |
+
+* **El orden**: `mcu-sim` construye en el orden del fichero, y lo referido va
+  antes. `orden_placa` parte del orden del documento, pone cada cadena tras
+  su última pieza y adelanta lo que hace falta: una `<ref>` hacia delante no
+  llega al XML.
+* **Los comentarios** de encima de una `<transmision>`, la `<ilustracion>` y
+  la `<vista3d>` se conservan como los de un `<componente>`; los de dentro de
+  esas dos, con ellas.
+* **Reconstruir una placa existente** (D3) conserva ahora **sus comentarios y
+  su dibujo**: el de su `ilustracion=` o, si no, el SVG del mismo nombre, que
+  la ventana sigue usando. El dibujo de `mcu-sim-build` (la rejilla) solo es
+  para editar. Una pieza añadida no sale en ese dibujo: para verla, se
+  desmarca «Dibujo propio» y se compone uno.
+* **Lo que sigue sin reconstruirse**: las piezas por revisión de la PCB
+  (`<componente revision>`: `stm32f3discovery`), una patilla de pieza sola en
+  su nodo (no hay con qué unirla y se perdería: `banco`, `eje_x_canopen`) y
+  los atributos de `<mcu>` de un sistema. Con todo, la prueba de ida y vuelta
+  pasa de 49 a **59 placas**, `fresadora_3020`, `cnc_shield_v3`,
+  `sn65hvd230` y `eje_z_48v` entre ellas.
 
 ---
 
@@ -442,6 +486,21 @@ SVG desde `herramientas/dibuja_piezas.py`, así que no es «de mano». Cada
 `<ancla>` lleva además su `x`, `y` (0,1 mm) en el dibujo. Las paramétricas
 son `Conector`, `Jumper` (`generador="conector"`), `I2cWire` (`bus`) y
 `CameraSensor` (`modulo`, por su serie `d0..d(bits-1)`).
+
+**Los otros elementos de un `<componente>`** (rama `logica`, 03-12-2026).
+Además de `<pin>` y `<ref>`, una pieza puede admitir otros elementos dentro
+de su `<componente>`: hoy, los `<retardo>` de una `Logica` (los retardos que
+provoca cada pin de entrada; `doc/parts.md` §4.27 de `mcu-sim`). La ficha los
+declara con `Ayuda::hijo`, y el `.pieza.xml` los lleva así:
+
+```xml
+<hijo nombre="retardo" cuando="opcional, varios">&lt;retardo pin="1OE 2OE" ...</hijo>
+```
+
+`mcu-sim-build` los lee en `FichaPieza::hijos` (§3.6 dice qué hace con ellos).
+Y cada `<referencia>` lleva, desde la misma rama, el **tipo** de la pieza a la
+que apunta (`<referencia nombre="carro" tipo="Carro">`, de `Ayuda::ref`): con
+él, el panel ofrece solo esas (`FichaPieza::referencias`).
 
 **El convenio de ids del SVG de pieza.** La raíz de la pieza es `id="$"`, cada
 patilla es `$.<terminal>` y las variantes son `$.cuerpo@azul`. Al componer la
@@ -806,6 +865,12 @@ ninguna de las 62 placas existentes. Las consecuencias:
   dice por qué no se puede y ofrece abrirla **como sistema de una tarjeta**.
 * A y B siguen siendo posibles más adelante sin cambiar ningún formato.
 
+**Revisado en la rama `logica` (03-12-2026).** *Reconstruirla* conserva ahora
+los comentarios y el **dibujo propio** de la placa, además de sus `<ref>`,
+`<transmision>`, `<ilustracion>` y `<vista3d>` (§3.6): lo que se reconstruye
+es la edición, no el dibujo, que la ventana sigue usando. Es una B sin
+redibujar, y con ella se edita la `fresadora_3020`.
+
 ### D4 — Los conectores con nombre: solo en la biblioteca, o también en el simulador · **elegida: A, con B después (hecha, B14)**
 
 | | Opción | A favor | En contra |
@@ -985,6 +1050,8 @@ orden sea claro.
 | **G12** ✔ | gui | **Sistemas**: nuevos y existentes, hilos, acoples, rutas, `<mcu ref>` y rutas relativas | `sistema.cpp` escribe COMO TEXTO: solo cambia lo cambiado, y comentarios, `<memoria>`, `<jumper>` y placas escritas dentro se quedan. Las tarjetas, con su dibujo y sus pines (o uno genérico con sus conectores). En el lienzo: colocar, mover, girar, hilos en curva o tramos (con su `<ruta>`), **acoplar** (dos conectores o una pila), ocultar (el `<build>` del sistema), el firmware de cada MCU. Una placa sin `<build>` se abre como sistema de una tarjeta (D3-C) o se reconstruye; una en otra unidad se copia junto al sistema | `prueba_sistema` (100): **los 25 sistemas** (no 29: los otros cuatro solo lo nombran en sus comentarios), leídos y escritos sin cambios, dan los mismos bytes, y los 478 pines de conector de sus hilos están en los dibujos; uno editado solo cambia lo editado; **`nucleo_f446re_servo` rehecho desde cero, en otra carpeta, da el mismo netlist** (`--netlist`). `prueba_build`: un sistema de principio a fin en la ventana. «Guardar en el XML» de `mcu-sim-gui` ya dejaba el `<build>` (prueba de B7) |
 | **G13** ✔ | gui | Empaquetado (Linux, Windows y macOS), CI, `doc/guia de usuario.md` y notas de versión | `mcu-sim-build` en los paquetes: en Linux, su propio AppImage junto al de la ventana; en Windows, `mcu-sim-build.exe` en la misma carpeta; en macOS, su propia `.app`. El CI clona `mcu-sim` (su biblioteca está versionada) para las pruebas de `mcu-sim-build`, y comprueba que arranca. El §8 de la guía, el README y las notas de versión de los dos repositorios. En `mcu-sim`, `make datos` (y con él cada paquete) lleva `biblioteca/`, y `mcu-sim-build` la busca junto al ejecutable | `ci/empaqueta-linux.sh` probado aquí: los dos AppImage arrancan. Windows y macOS, en el CI |
 | **B14** ✔ | mcu-sim | *(D4-B)* `perfil=` en `Conector` y `Jumper`, acoples compatibles y alias por uso | `parts/perfiles_conector.h` (generado); `perfil=` en las 18 placas que lo tienen; `--help perfiles`; en `mcu-sim-build`, `perfil=` al colocar un perfil y ningún acople entre perfiles que no casan (§4.4) | `test407`, T-netlist: doce más (2184 → 2196, el tiempo simulado igual): la forma del perfil, el alias por uso citado y el que no, un perfil que no existe, uno con otra forma, y los acoples -el mismo perfil, uno sin perfil, dos que no casan y dos `boosterpack.j1` en espejo-. Los 91 `--netlist` de `placas/`, idénticos antes y después. Las demás suites y los `gui-*`, en verde |
+| **B15** ✔ | mcu-sim + gui | Acoples de **conectores de distinto tamaño** (`primer_pin`) y la numeración `dip` (`doc/analisis_acople_compatible.md` de `mcu-sim`) | En `mcu-sim`, `Netlist::coloca` empareja por posición; las placas de chip en U y `placas/zocalo_dip20.xml`. Aquí, `AcopleSis::primer_pin` (leído y escrito en su sitio), `GeomCon` y `coloca_acople` (la misma cuenta, para avisar antes), Ctrl+K que calcula `primer_pin` de los dos pines elegidos, el campo «Primer pin» en las propiedades del acople y la línea del lienzo desde los pines que toca; `ficha.cpp` dibuja el conector `dip` en U | `prueba_build`: el 74HC00 en el zócalo (uno que se sale, `primer_pin="4"` calculado, los pines que toca, deshacer) y `primer_pin` leído, cambiado y quitado sin tocar el resto. En `mcu-sim`, `test407` (2196 → 2216) y C25 de `make gui-sistema` |
+| **B16** ✔ | mcu-sim + gui | **Una placa vista desde abajo**: `giro="180"` en el acople, el mismo en todos los acoples entre dos placas (`doc/analisis_placas_conectadas.md` §17 de `mcu-sim`) | `AcopleSis::giro` (leído y escrito en su sitio), `GeomCon::gira`, `giro_entre` y `giro_incoherente`; Ctrl+K toma el giro de los acoples que ya hay entre las mismas placas; la casilla «Girado 180°» cambia todos a la vez y no deja si hay una pila entre ellas; un fichero que no casa se avisa en las propiedades del acople | `prueba_build`: la lectura y escritura, las placas del acople, el giro entre ellas, un DIP14 girado en el zócalo y lo incoherente. En `mcu-sim`, `test407` (2216 → 2225) y C26 de `make gui-sistema` |
 
 **Lo que encontró la ida y vuelta de G10.** (1) `cripto_f417` unía un
 `osc_out` del `Crystal`, que no tiene ese terminal: `mcu-sim` pasa por alto

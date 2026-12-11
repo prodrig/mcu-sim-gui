@@ -6,6 +6,11 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QFileInfo>
+#include <QPlainTextEdit>
+#include <QXmlStreamReader>
+
+#include <functional>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSpinBox>
@@ -157,6 +162,72 @@ void PanelPropiedades::instancia(const QString& id)
             });
         });
     }
+    // Sus referencias: por cada una, las piezas de su tipo
+    for (const RefFicha& rf : f->referencias) {
+        if (rf.serie) continue;          // e0, e1... de una Transmision: son su cadena=
+        for (const QString& nombre : rf.nombres) {
+            auto* cb = new QComboBox(cuerpo_);
+            cb->addItem(QStringLiteral("—"), QString());
+            for (const Instancia& o : d.instancias)
+                if (o.id != i.id && (rf.tipo.isEmpty() || o.tipo == rf.tipo)) cb->addItem(o.id, o.id);
+            const QString actual = i.ref(nombre);
+            if (!actual.isEmpty() && cb->findData(actual) < 0) cb->addItem(actual + QStringLiteral(" (no está)"), actual);
+            cb->setCurrentIndex(std::max(0, cb->findData(actual)));
+            cb->setToolTip(rf.texto);
+            form_->addRow(QStringLiteral("→ %1%2").arg(nombre, rf.tipo.isEmpty() ? QString()
+                                                                                  : QStringLiteral(" (%1)").arg(rf.tipo)),
+                          cb);
+            connect(cb, &QComboBox::activated, this, [cambia, cb, nombre](int) {
+                cambia(QStringLiteral("<ref %1>").arg(nombre), [nombre, v = cb->currentData().toString()](Instancia& x) {
+                    for (int k = int(x.refs.size()) - 1; k >= 0; --k)
+                        if (x.refs[k].nombre == nombre) {
+                            if (v.isEmpty()) x.refs.removeAt(k);
+                            else x.refs[k].componente = v;
+                            return;
+                        }
+                    if (!v.isEmpty()) x.refs.push_back({nombre, v});
+                });
+            });
+        }
+    }
+    // Los otros elementos que admite dentro (los <retardo> de una Logica):
+    // uno por línea, como en el XML, y «Aplicar»
+    for (const HijoFicha& h : f->hijos) {
+        QStringList lineas;
+        for (const Hijo& x : i.hijos)
+            if (x.nombre == h.nombre) lineas << xml_hijo(x);
+        auto* t = new QPlainTextEdit(lineas.join(QLatin1Char('\n')), cuerpo_);
+        t->setPlaceholderText(QStringLiteral("<%1 .../>, uno por línea").arg(h.nombre));
+        t->setToolTip(h.texto);
+        t->setLineWrapMode(QPlainTextEdit::NoWrap);
+        t->setFixedHeight(t->fontMetrics().lineSpacing() * 5 + 10);
+        form_->addRow(QStringLiteral("<%1>").arg(h.nombre), t);
+        auto* aplica = new QPushButton(QStringLiteral("Aplicar"), cuerpo_);
+        auto* estado = new QLabel(cuerpo_);
+        estado->setWordWrap(true);
+        form_->addRow(aplica, estado);
+        connect(aplica, &QPushButton::clicked, this, [this, cambia, t, estado, n = h.nombre] {
+            QString err;
+            const QVector<Hijo> nuevos = lee_hijos(t->toPlainText(), n, &err);
+            if (!err.isEmpty()) {
+                estado->setText(QStringLiteral("<span style=\"color:#c00\">%1</span>").arg(err.toHtmlEscaped()));
+                emit l_->mensaje(QStringLiteral("<%1>: %2").arg(n, err));
+                return;
+            }
+            estado->clear();
+            // Los de este nombre, en el sitio del primero; los demás, igual
+            cambia(QStringLiteral("<%1>").arg(n), [n, nuevos](Instancia& x) {
+                QVector<Hijo> r;
+                bool puestos = false;
+                for (const Hijo& y : x.hijos) {
+                    if (y.nombre != n) { r.push_back(y); continue; }
+                    if (!puestos) { r += nuevos; puestos = true; }
+                }
+                if (!puestos) r += nuevos;
+                x.hijos = r;
+            });
+        });
+    }
 }
 
 void PanelPropiedades::conexion(int k)
@@ -230,6 +301,116 @@ void PanelPropiedades::placa()
     form_->addRow(QStringLiteral("Marco"), new QLabel(QStringLiteral("%1 × %2 mm").arg(r.width(), 0, 'f', 1).arg(r.height(), 0, 'f', 1), cuerpo_));
     form_->addRow(QStringLiteral("Piezas"), new QLabel(QString::number(d.instancias.size()), cuerpo_));
     form_->addRow(QStringLiteral("Conexiones"), new QLabel(QString::number(d.conexiones.size()), cuerpo_));
+
+    // El dibujo propio
+    if (!d.dibujo.isEmpty()) {
+        auto* dp = new QCheckBox(QStringLiteral("Dibujo propio: %1").arg(QFileInfo(d.dibujo).fileName()), cuerpo_);
+        dp->setChecked(true);
+        dp->setToolTip(QStringLiteral("%1\nLa ventana usa este dibujo, y mcu-sim-build no escribe el suyo. Sin "
+                                      "marcar, se compone con los dibujos de la biblioteca, como una placa nueva")
+                           .arg(d.dibujo));
+        form_->addRow(QString(), dp);
+        connect(dp, &QCheckBox::toggled, this, [this](bool s) {
+            if (s) return;
+            Documento x = l_->documento();
+            x.dibujo.clear();
+            l_->cambia(x, QStringLiteral("dibujo compuesto"));
+        });
+    }
+
+    // Lo que no son patillas: las cadenas, la ilustración y la vista 3D, como
+    // XML, con «Aplicar»
+    auto bloque = [this](const QString& etiqueta, const QString& texto, const QString& ayuda, int lineas,
+                         std::function<QString(const QString&, Documento&)> aplica) {
+        auto* t = new QPlainTextEdit(texto, cuerpo_);
+        t->setLineWrapMode(QPlainTextEdit::NoWrap);
+        t->setToolTip(ayuda);
+        t->setPlaceholderText(ayuda.section(QLatin1Char('\n'), 0, 0));
+        t->setFixedHeight(t->fontMetrics().lineSpacing() * lineas + 10);
+        form_->addRow(etiqueta, t);
+        auto* b = new QPushButton(QStringLiteral("Aplicar"), cuerpo_);
+        auto* estado = new QLabel(cuerpo_);
+        estado->setWordWrap(true);
+        form_->addRow(b, estado);
+        connect(b, &QPushButton::clicked, this, [this, t, estado, etiqueta, aplica] {
+            Documento x = l_->documento();
+            const QString e = aplica(t->toPlainText(), x);
+            if (!e.isEmpty()) {
+                estado->setText(QStringLiteral("<span style=\"color:#c00\">%1</span>").arg(e.toHtmlEscaped()));
+                emit l_->mensaje(QStringLiteral("%1: %2").arg(etiqueta, e));
+                return;
+            }
+            estado->clear();
+            if (x != l_->documento()) l_->cambia(x, etiqueta);
+        });
+    };
+    QStringList ts;
+    for (const Transmision& t : d.transmisiones)
+        ts << QStringLiteral("<transmision id=\"%1\" cadena=\"%2\"/>").arg(t.id, t.cadena.join(QLatin1Char(' ')));
+    bloque(QStringLiteral("<transmision>"), ts.join(QLatin1Char('\n')),
+           QStringLiteral("<transmision id=\"TX\" cadena=\"MOTX AX HX CX\"/>, una por línea\n"
+                          "Una cadena mecánica: los motores y los elementos que mueven, en orden"),
+           4, [](const QString& txt, Documento& x) -> QString {
+               QString e;
+               const QVector<Hijo> hs = lee_hijos(txt, QStringLiteral("transmision"), &e);
+               if (!e.isEmpty()) return e;
+               QVector<Transmision> nuevas;
+               for (const Hijo& h : hs) {
+                   Transmision t;
+                   for (const auto& a : h.atributos) {
+                       if (a.first == QLatin1String("id")) t.id = a.second;
+                       else if (a.first == QLatin1String("cadena"))
+                           t.cadena = a.second.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                       else return QStringLiteral("<transmision>: no tiene el atributo %1 (solo id y cadena)").arg(a.first);
+                   }
+                   if (t.id.isEmpty() || t.cadena.isEmpty()) return QStringLiteral("<transmision> necesita id y cadena");
+                   if (x.indice(t.id) >= 0) return QStringLiteral("«%1» ya es una pieza").arg(t.id);
+                   for (const Transmision& o : nuevas)
+                       if (o.id == t.id) return QStringLiteral("«%1» sale dos veces").arg(t.id);
+                   for (const QString& p : t.cadena)
+                       if (x.indice(p) < 0) return QStringLiteral("%1: la placa no tiene la pieza «%2»").arg(t.id, p);
+                   nuevas.push_back(t);
+               }
+               x.transmisiones = nuevas;
+               return {};
+           });
+    auto un_elemento = [](const QString& nombre) {
+        return [nombre](const QString& txt, Documento& x) -> QString {
+            const QString t = txt.trimmed();
+            if (!t.isEmpty()) {
+                QXmlStreamReader r(t);
+                int prof = 0, raices = 0;
+                while (!r.atEnd()) {
+                    r.readNext();
+                    if (r.isStartElement() && prof++ == 0) {
+                        ++raices;
+                        if (r.name() != nombre) return QStringLiteral("aquí va un <%1>, no <%2>").arg(nombre, r.name().toString());
+                    }
+                    if (r.isEndElement()) --prof;
+                }
+                if (r.hasError()) return r.errorString();
+                if (raices != 1) return QStringLiteral("un solo <%1>").arg(nombre);
+            }
+            (nombre == QLatin1String("vista3d")      ? x.vista3d
+             : nombre == QLatin1String("analizador") ? x.analizador
+                                                     : x.ilustracion) = t;
+            return {};
+        };
+    };
+    bloque(QStringLiteral("<ilustracion>"), d.ilustracion,
+           QStringLiteral("<ilustracion> ... </ilustracion>, tal cual\n"
+                          "La tabla de enlaces de la ventana: qué efecto tiene cada pieza en el dibujo "
+                          "(doc/parts.md §2.6 de mcu-sim). Vacía: no hay"),
+           6, un_elemento(QStringLiteral("ilustracion")));
+    bloque(QStringLiteral("<vista3d>"), d.vista3d,
+           QStringLiteral("<vista3d ...> ... </vista3d>, tal cual\n"
+                          "La vista 3D de la ventana. Vacía: no hay"),
+           6, un_elemento(QStringLiteral("vista3d")));
+    bloque(QStringLiteral("<analizador>"), d.analizador,
+           QStringLiteral("<analizador> ... </analizador>, tal cual\n"
+                          "Las sondas, los decodificadores y el disparo con los que la ventana abre la placa "
+                          "(doc/parts.md §2.9 de mcu-sim). Vacío: no hay"),
+           4, un_elemento(QStringLiteral("analizador")));
     auto* ayuda = new QLabel(QStringLiteral(
         "<small>Arrastra piezas desde la biblioteca. Ctrl+clic en los terminales para elegirlos, y "
         "Ctrl+U (curva) o Ctrl+T (tramos) para unirlos: con más de dos, en estrella desde el primero. "

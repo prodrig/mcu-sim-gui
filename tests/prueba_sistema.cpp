@@ -17,6 +17,7 @@
 #include <QGuiApplication>
 #include <QTemporaryDir>
 
+#include "carpetas_busqueda.h"
 #include "comun.h"
 #include "sistema.h"
 #include "valida.h"
@@ -183,7 +184,7 @@ int main(int argc, char** argv)
         nuevo.carpeta = carpeta;
         const QString t = texto_sistema(nuevo, carpeta);
         comprueba(t.contains("<sistema nombre=\"servo-rehecho\">") &&
-                      t.contains("fichero=\"" + QDir(carpeta).relativeFilePath(placas + "/servo_sg90.xml") + "\""),
+                      t.contains("fichero=\"" + mcusim::ruta_relativa(carpeta, placas + "/servo_sg90.xml") + "\""),
                   "uno nuevo, con los ficheros relativos a su carpeta");
         comprueba(t.count("<hilo ") == 16 && t.count("<placa id=\"") == 4, "sus 4 placas y sus 16 hilos");
         const QString r = carpeta + "/servo.xml";

@@ -42,13 +42,37 @@ struct Atributo {
     QString texto;
 };
 
+// Un elemento que la pieza admite dentro de su <componente>, además de <pin>
+// (el <retardo> de una Logica): el <hijo> del .pieza.xml
+struct HijoFicha {
+    QString nombre;
+    QString cuando;          // "opcional, varios"
+    QString texto;
+};
+
+// Una referencia a otra pieza, la <referencia> del .pieza.xml: «x, y, z» son
+// tres, del mismo tipo; «e0, e1 ...» (la Transmision), una serie que no se
+// edita a mano
+struct RefFicha {
+    QStringList nombres;
+    QString tipo;            // el de la pieza referida; vacío: cualquiera
+    QString texto;
+    bool serie = false;
+};
+
 struct FichaPieza {
     QString tipo;
     QString resumen;
     QVector<Terminal> terminales;     // los fijos, en orden
     QVector<Serie>    series;         // las abiertas
     QVector<Atributo> atributos;      // uno por nombre (los compuestos, partidos)
+    QVector<HijoFicha> hijos;         // los otros elementos que admite dentro
+    QVector<RefFicha> referencias;    // sus <ref>
     bool sin_terminales = false;
+    bool admite_hijo(const QString& n) const {
+        for (const HijoFicha& h : hijos) if (h.nombre == n) return true;
+        return false;
+    }
     bool valida() const { return !tipo.isEmpty(); }
     const Atributo* atributo(const QString& n) const;
 };

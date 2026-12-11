@@ -382,10 +382,11 @@ int main(int argc, char** argv)
         m.manda(T_LISTO);
         auto* abajo = v.findChild<QTabWidget*>("abajo");
         comprueba(espera([&] { return v.series().size() == 1; }) && abajo &&
-                      abajo->count() == 3 && abajo->tabText(2) == "VCP" &&
+                      abajo->count() == 4 && abajo->tabText(2) == "VCP" &&
+                      abajo->tabText(3) == "Analizador" &&
                       v.series()[0]->pieza() == 1,
                   "una pestana para el puente en memoria, con su nombre, junto a Avisos y "
-                  "mcu-sim; el que va por red no tiene");
+                  "mcu-sim y delante del Analizador; el que va por red no tiene");
         ConsolaSerie* c = v.series().isEmpty() ? nullptr : v.series()[0];
         if (!c) return resultado();
         auto* env = c->findChild<QPushButton*>("enviar");

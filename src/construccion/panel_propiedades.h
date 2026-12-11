@@ -4,9 +4,12 @@
 //
 //   - una instancia: su id, su giro y su escala; en un MCU, el dibujo simple
 //     o el detallado; en una pieza con una serie abierta, cuántos; y sus
-//     atributos, cada uno con su valor por omisión de gris;
+//     atributos, cada uno con su valor por omisión de gris; y los otros
+//     elementos que admite dentro (los <retardo> de una Logica), como XML;
+//     y sus <ref>, cada una con las piezas del tipo que pide;
 //   - una conexión: su trazado, si se ve, y si su red es un bus;
-//   - nada: el nombre de la placa y su marco.
+//   - nada: el nombre de la placa y su marco, si usa su dibujo propio, y
+//     sus <transmision>, su <ilustracion> y su <vista3d>, como XML.
 // Cada cambio va al lienzo como un documento nuevo (Lienzo::cambia).
 // =============================================================================
 #pragma once

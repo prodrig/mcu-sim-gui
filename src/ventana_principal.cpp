@@ -1,5 +1,9 @@
 #include "ventana_principal.h"
 
+#include "carpetas_ui.h"
+
+#include <QJsonArray>
+
 #include <QAction>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -142,6 +146,59 @@ void VentanaPrincipal::construye()
     consola_->setFont(QFont(QStringLiteral("monospace")));
     abajo_->addTab(avisos_, tr("Avisos"));
     abajo_->addTab(consola_, tr("mcu-sim"));
+    // El analizador lógico (fase C de doc/analisis_analizador_logico.md de
+    // mcu-sim): sus sondas, sus ondas y sus medidas
+    analizador_ = new Analizador(abajo_);
+    analizador_->pon_presupuesto_mb(cfg_.analizador_mb);
+    abajo_->addTab(analizador_, tr("Analizador"));
+    connect(analizador_, &Analizador::pide_captura, this, &VentanaPrincipal::pide_captura);
+    // Fase E: el disparo, también al modelo, y el modelo que se para en él
+    connect(analizador_, &Analizador::pide_parada, this,
+            [this](const proto::CabParaSi& c, const QVector<proto::PatronParaSi>& p) { ses_.para_si(c, p); });
+    connect(&ses_, &Sesion::disparo, this, [this](quint32 id, quint64 tc, quint64 tp) {
+        analizador_->parada_del_modelo(id, tc, tp);
+        statusBar()->showMessage(tr("la simulacion se ha parado en el disparo: t = %1 ms")
+                                     .arg(double(tp) / 1e9, 0, 'f', 6));
+    });
+    // Fase G: el disparo, guardado por placa; y «Los de la placa»
+    connect(analizador_, &Analizador::cambia_disparo, this, [this](const ConfigDisparo& c) {
+        if (ses_.placa().nombre.isEmpty()) return;
+        QJsonObject o;
+        const QMap<QString, QString> at = atributos_disparo(c);
+        for (auto it = at.cbegin(); it != at.cend(); ++it) o.insert(it.key(), it.value());
+        cfg_.disparos.insert(VistaIlustracion::clave_disposicion(ses_.placa()), o);
+        QString e;
+        if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+    });
+    connect(analizador_, &Analizador::pide_los_de_la_placa, this, [this] {
+        if (ses_.placa().nombre.isEmpty()) return;
+        const QString k = VistaIlustracion::clave_disposicion(ses_.placa());
+        cfg_.sondas.remove(k);
+        cfg_.decodificadores.remove(k);
+        cfg_.disparos.remove(k);
+        QString e;
+        if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+        pon_analizador_de(ses_.placa());
+        // Las sondas, también al modelo, si ya hay sesion
+        if (ses_.estado() == Sesion::Estado::Lista || ses_.estado() == Sesion::Estado::Corriendo)
+            pide_captura(analizador_->sondas(), analizador_->completa());
+    });
+    connect(analizador_, &Analizador::cambian_decodificadores, this, [this](const QStringList& l) {
+        if (ses_.placa().nombre.isEmpty()) return;
+        cfg_.decodificadores.insert(VistaIlustracion::clave_disposicion(ses_.placa()), QJsonArray::fromStringList(l));
+        QString e;
+        if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+    });
+    connect(analizador_, &Analizador::cambian_sondas, this,
+            [this](const QStringList& l, bool completa) {
+                if (ilus_) ilus_->pon_sondas(l);
+                const QString clave = VistaIlustracion::clave_disposicion(ses_.placa());
+                if (ses_.placa().nombre.isEmpty()) return;
+                cfg_.sondas.insert(clave, QJsonArray::fromStringList(l));
+                cfg_.captura_completa = completa;
+                QString e;
+                if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+            });
     corte->addWidget(abajo_);
     corte->setStretchFactor(0, 3);
     corte->setStretchFactor(1, 1);
@@ -173,6 +230,11 @@ void VentanaPrincipal::construye()
             if (lanz_.corriendo()) lanz_.detiene();
         });
     });
+    m->addSeparator();
+    // Las carpetas en las que mcu-sim busca las placas y los sistemas que se
+    // nombran sin ruta (carpetas_busqueda.h)
+    m->addAction(tr("&Carpetas de busqueda..."), this, &VentanaPrincipal::edita_carpetas)
+        ->setObjectName(QStringLiteral("carpetas_busqueda"));
     m->addSeparator();
     m->addAction(tr("&Salir"), this, &QWidget::close)->setShortcut(QKeySequence::Quit);
 
@@ -256,7 +318,9 @@ void VentanaPrincipal::construye()
         if (ses_.pausada() ? ses_.sigue() : ses_.pausa()) pausa_->setEnabled(false);
     });
     connect(paso_, &QPushButton::clicked, this, [this] {
-        if (ses_.paso(quint64(paso_ms_->value()) * 1000000ull)) {
+        // A demanda, T_PASO; con otro ritmo, en pausa, T_AVANZA (fase E)
+        const quint64 ns = quint64(paso_ms_->value()) * 1000000ull;
+        if (ses_.ritmo() == proto::RIT_DEMANDA ? ses_.paso(ns) : ses_.avanza(ns * 1000ull)) {
             paso_->setEnabled(false);       // hasta que diga que vuelve a estar en pausa
             paso_ms_->setEnabled(false);
         }
@@ -274,6 +338,10 @@ void VentanaPrincipal::construye()
         // Antes de arrancar: asi la secuencia se repite al picosegundo
         suscribe();
         pon_controles();
+        // Las sondas del analizador, antes de arrancar: graban desde t = 0
+        analizador_->pon_modelo(true);
+        if (!analizador_->sondas().isEmpty())
+            pide_captura(analizador_->sondas(), analizador_->completa());
         // Lo que se toque desde ya se aplica en t = 0 (doc/protocolo.md §5)
         if (panel_) panel_->activa_mandos(true);
         if (ilus_) ilus_->activa_mandos(true);
@@ -299,7 +367,9 @@ void VentanaPrincipal::construye()
         pon_relojes(t, p, d);
         pon_controles();
     });
+    connect(&ses_, &Sesion::cambios, analizador_, &Analizador::llegan);
     connect(&ses_, &Sesion::desconectado, this, [this](const QString& m) {
+        analizador_->pon_modelo(false);
         pon_controles();
         apaga_mandos();
         if (!m.isEmpty())
@@ -379,7 +449,7 @@ bool VentanaPrincipal::lanza()
     const QString placa = cfg_.argumentos.value(QStringLiteral("placa")).trimmed();
     if (!args_.vacio() && !placa.isEmpty()) {
         QString e;
-        QStringList extra;
+        QStringList extra = cfg_.argumentos_busqueda();
         const QString mcu = cfg_.argumentos.value(QStringLiteral("--mcu"));
         if (!mcu.isEmpty()) extra << QStringLiteral("--mcu=") + mcu;
         const QByteArray s = Lanzador::mcus_de(exe, dir, placa, extra, e);
@@ -394,6 +464,8 @@ bool VentanaPrincipal::lanza()
         statusBar()->showMessage(tr("no se puede lanzar: %1").arg(error));
         return false;
     }
+    // Las carpetas de búsqueda, delante: la placa puede ir por su nombre
+    a = cfg_.argumentos_busqueda() + a;
     a << QStringLiteral("--gui") << destino_gui();
     conecto_hijo_ = false;
     if (!lanz_.lanza(exe, dir, a)) return false;
@@ -402,6 +474,25 @@ bool VentanaPrincipal::lanza()
     statusBar()->showMessage(tr("mcu-sim lanzado; esperando a que se conecte"));
     pon_controles();
     return true;
+}
+
+bool VentanaPrincipal::edita_carpetas()
+{
+    DialogoCarpetas d(cfg_.carpetas_absolutas(), false, this);
+    d.setObjectName(QStringLiteral("dialogo_carpetas"));
+    if (d.exec() != QDialog::Accepted) return false;
+    pon_carpetas(d.lista());
+    return true;
+}
+
+void VentanaPrincipal::pon_carpetas(const QStringList& l)
+{
+    cfg_.carpetas_busqueda = l;
+    cfg_.carpetas_dadas = true;
+    QString e;
+    if (!cfg_.ruta.isEmpty()) cfg_.guarda(e);
+    statusBar()->showMessage(l.isEmpty() ? tr("sin carpetas de busqueda")
+                                         : tr("carpetas de busqueda: %1").arg(l.join(QStringLiteral(", "))));
 }
 
 void VentanaPrincipal::abre_dialogo()
@@ -529,6 +620,22 @@ void VentanaPrincipal::espera_modelo()
 void VentanaPrincipal::pon_placa()
 {
     const PlacaGui& p = ses_.placa();
+    {
+        // El analizador: lo que se puede sondear y lo que se sondeó la última vez
+        QStringList c;
+        for (const PiezaGui& pz : p.piezas) {
+            for (const ObservableGui& o : pz.observables) c << pz.id + QLatin1Char('.') + o.nombre;
+            for (const PatillaGui& pt : pz.patillas) {
+                if (pt.nodo.isEmpty()) continue;
+                const QString n = pz.placa.isEmpty() || pt.nodo.contains(QLatin1Char('/'))
+                                      ? pt.nodo : pz.placa + QLatin1Char('/') + pt.nodo;
+                if (!c.contains(n)) c << n;
+            }
+        }
+        c.sort();
+        analizador_->pon_candidatos(c);
+        pon_analizador_de(p);
+    }
     const auto& h = ses_.hola();
     QString fw = h.value(QStringLiteral("firmware"));
     if (fw.isEmpty()) fw = tr("sin firmware");
@@ -629,6 +736,12 @@ void VentanaPrincipal::pon_placa()
             [this](const QString& id) { elige_dibujo(id); });
     // Las órdenes del dibujo salen por el mismo sitio que las del panel
     connect(ilus_, &VistaIlustracion::orden, this, &VentanaPrincipal::ordena);
+    // El botón derecho en la ilustración elige y quita sondas del analizador
+    ilus_->pon_sondas(analizador_->sondas());
+    connect(ilus_, &VistaIlustracion::alterna_sonda, this, [this](const QString& t, bool si) {
+        if (si) analizador_->anade(t);
+        else analizador_->quita(t);
+    });
     ilus_->pon_editable(editable_);
     act_dibujo_->setEnabled(editable_);
     act_ver_ilus_->setEnabled(true);
@@ -948,8 +1061,8 @@ void VentanaPrincipal::pon_controles()
     parar_->setEnabled(lista || corre);
     pausa_->setEnabled(corre && !demanda);
     pausa_->setText(corre && ses_.pausada() ? tr("Sigue") : tr("Pausa"));
-    paso_->setEnabled(corre && demanda && ses_.pausada());
-    paso_ms_->setEnabled(corre && demanda && ses_.pausada());
+    paso_->setEnabled(corre && ses_.pausada());
+    paso_ms_->setEnabled(corre && ses_.pausada());
     for (ConsolaSerie* c : series_) c->activa(ses_.puede_enviar_serie());
     if (act_lanzar_) {
         const bool libre = !lanz_.corriendo() &&
@@ -985,7 +1098,8 @@ void VentanaPrincipal::pon_series()
             QString e;
             if (!cfg_.ruta.isEmpty() && !cfg_.guarda(e)) statusBar()->showMessage(e);
         });
-        const int i = abajo_->addTab(c, pz.id);
+        // Detrás de las de antes y delante del «Analizador», que va al final
+        const int i = abajo_->insertTab(abajo_->indexOf(analizador_), c, pz.id);
         abajo_->setTabToolTip(i, tr("Puente serie %1 en memoria, %2: lo que manda el MCU, y "
                                     "para mandarle").arg(pz.id, pz.serie_formato));
         series_.push_back(c);
@@ -1012,8 +1126,50 @@ void VentanaPrincipal::llega_serie(quint16 pieza, const QByteArray& b)
     }
 }
 
+// Fase G: lo del analizador para esta placa -lo guardado en la
+// configuración, o si no hay nada, lo que trae su <analizador>-
+void VentanaPrincipal::pon_analizador_de(const PlacaGui& p)
+{
+    const QString k = VistaIlustracion::clave_disposicion(p);
+    const AnalizadorGui& a = p.analizador;
+    QStringList l;
+    const bool propias = cfg_.sondas.contains(k);
+    if (propias)
+        for (const QJsonValue& x : cfg_.sondas.value(k).toArray()) l << x.toString();
+    else l = a.sondas;
+    analizador_->pon_sondas(l);
+    analizador_->pon_completa(!propias && a.hay_completa ? a.completa : cfg_.captura_completa);
+    if (ilus_) ilus_->pon_sondas(l);
+    QStringList dl;
+    if (cfg_.decodificadores.contains(k))
+        for (const QJsonValue& x : cfg_.decodificadores.value(k).toArray()) dl << x.toString();
+    else dl = a.decodificadores;
+    analizador_->pon_decodificadores(dl);
+    QMap<QString, QString> at;
+    if (cfg_.disparos.contains(k)) {
+        const QJsonObject o = cfg_.disparos.value(k).toObject();
+        for (auto it = o.begin(); it != o.end(); ++it) at.insert(it.key(), it.value().toString());
+    } else at = a.disparo;
+    ConfigDisparo c;
+    QString e;
+    if (lee_config_disparo(at, c, &e)) analizador_->pon_config_disparo(c);
+    else statusBar()->showMessage(tr("el disparo de la placa no vale: %1").arg(e));
+    analizador_->pon_hay_de_placa(a.hay);
+}
+
+void VentanaPrincipal::pide_captura(const QStringList& sondas, bool completa)
+{
+    const quint32 id = ++captura_;
+    if (!ses_.captura(id, sondas, completa ? proto::CAP_COMPLETA : proto::CAP_HUECOS)) {
+        statusBar()->showMessage(tr("sin un modelo que escuche, no hay a quien pedir las sondas"));
+        return;
+    }
+    analizador_->empieza(id);
+}
+
 void VentanaPrincipal::termina(quint32 motivo, qint32 codigo, quint64 t_sim_ns)
 {
+    analizador_->pon_modelo(false);
     pon_controles();
     apaga_mandos();
     const QString por =

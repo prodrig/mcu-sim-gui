@@ -1745,7 +1745,7 @@ ejecutables** de las tres plataformas, igual que hace `mcu-sim` desde su
 | :--- | :--- | :--- | :--- |
 | Windows | `.zip` con la carpeta | `windeployqt6`, y las DLL que Qt arrastra en MSYS2 (ICU, HarfBuzz, FreeType...) buscadas con `ldd` hasta que no falte ninguna | que con un `PATH` sin MSYS2 todo lo que carga está en el paquete o en Windows, y que **su ventana aparece**, por el título, lanzada desde PowerShell |
 | Linux | AppImage dentro de un `.tar.gz` (para no perder el bit de ejecución) | `linuxdeploy` con su complemento de Qt | que lleva Qt dentro y que arranca; imprime el suelo de glibc (2.38, la de Ubuntu 24.04) |
-| macOS arm64 y x86_64 | `.app` en un `.zip` hecho con `ditto` | `macdeployqt`, y firma *ad hoc* (en Apple Silicon no es opcional) | que nada apunta a Homebrew, que la firma se verifica y que arranca |
+| macOS arm64 y x86_64 | `.app` en un `.zip` hecho con `ditto` | `macdeployqt`, y firma *ad hoc* (en Apple Silicon no es opcional). Qt de Homebrew en arm64; en x86_64, desde el 2026-12-11, el del instalador de Qt (la última 6.10, `aqtinstall`; no la 6.8.3, que enlaza con el `AGL` que el SDK de macOS 26 ya no trae), porque Homebrew ya no da *bottles* para Intel | que nada apunta fuera de la `.app` (ni a Homebrew ni al Qt de la compilación), que la firma se verifica y que arranca |
 
 **La trampa de la §8.8 queda cerrada para la ventana.** Lo que le pasó al
 usuario —`hb_font_set_pterm` no encontrado en `Qt6Gui.dll`, porque había otra
@@ -3203,3 +3203,58 @@ con el `mcu-sim` de verdad: las memorias del banco de piezas y de
 `discovery_min.xml`, el diálogo con la fila de la Flash, y lanzar con
 `--contenido`: *Detener mcu-sim* lo para con `T_PARA` y la Flash queda en su
 fichero, en Intel HEX.
+
+## 54. Conectores de distinto tamaño: `primer_pin`
+
+*04-12-2026.* `mcu-sim` acopla dos conectores de distinto tamaño si el
+pequeño cabe en el grande —un DIP14 en un zócalo de 20, un IDC20 en un
+IDC40—, con `primer_pin` (su `doc/analisis_acople_compatible.md`), y
+conoce una numeración más, `dip` (en U). En la ventana:
+
+* `T_PLACA`: el `<acopla>` trae `primer_pin`, `grande` y `ocupados` —los
+  pines del grande que toca el pequeño—, y el `<conector>`, `numeracion="dip"`
+  (`AcopleGui`, `ConectorGui::dip`; `doc/protocolo.md`). Quien empareja los
+  pines sigue siendo `mcu-sim`: la ventana no repite la cuenta;
+* **la línea del acople** sale, en el grande, de la caja de los pines que
+  toca y no de la del conector entero: se ve qué mitad se usa. Su ayuda dice
+  «desde el pin 3 de N/CN5»;
+* **el panel**: «enchufado a ⇄ S/J5, desde el pin 3 de N/CN5»;
+* **el dibujo generado** de un conector `dip` (placas sin SVG), en U.
+
+En `mcu-sim-build` (su `doc/analisis_build.md`, B15): `AcopleSis` lee y
+escribe `primer_pin` en su sitio; Ctrl+K lo calcula de los dos pines
+elegidos y no acopla si así se sale; las propiedades del acople lo enseñan
+y lo cambian, con los pines del grande que toca; y la línea del lienzo
+engancha también a esos pines. Para eso el build conoce la forma de cada
+conector (`GeomCon`, `coloca_acople`), con la misma cuenta que `mcu-sim`, que
+es quien decide al validar.
+
+**Cómo se comprueba**: `prueba_ilustracion` (I11b: la lectura, la ayuda, la
+línea desde los pines 3 a 6 y el dibujo generado en U), `prueba_ventana`
+(G7b: el panel), `prueba_build` (el zócalo y el 74HC00: uno que se sale, el
+`primer_pin` calculado, los pines que toca, deshacer, y la lectura y
+escritura en su sitio).
+
+## 55. Una placa vista desde abajo: `giro="180"`
+
+*04-12-2026.* `mcu-sim` admite `<acopla giro="180">`: una de las dos placas
+se ve desde abajo y la unión entre pines va girada 180 grados (su
+`doc/analisis_placas_conectadas.md` §17); todos los acoples entre las mismas
+dos placas, con el mismo giro, y lo comprueba al validar.
+
+* **La ventana**: `AcopleGui::giro`, de `T_PLACA`; el panel dice «enchufado
+  a ⇄ S/J5, girado 180°», y la ayuda de la línea del acople, lo mismo. El
+  dibujo de la placa no cambia: lo que gira es la unión.
+* **`mcu-sim-build`** (`doc/analisis_build.md`, B16): `AcopleSis::giro`,
+  leído y escrito en su sitio; `GeomCon::gira`, y la cuenta de `primer_pin`
+  con el pequeño girado; `giro_entre` y `giro_incoherente`. Un acople nuevo
+  (Ctrl+K) toma el giro de los que ya hay entre las mismas placas, y una
+  pila no entra entre dos que van giradas; la casilla «Girado 180°» de las
+  propiedades del acople cambia **todos** los acoples entre esas dos placas
+  y no deja si hay una pila entre ellas; y un fichero escrito a mano que no
+  casa lo avisa en las propiedades del acople.
+
+**Cómo se comprueba**: `prueba_ventana` (G7b: el panel, girado) y
+`prueba_build` (la lectura y escritura, las placas del acople, el giro entre
+ellas, la cuenta de un DIP14 girado en el zócalo de 20 y lo incoherente,
+también con una pila).

@@ -15,9 +15,62 @@ La **contraparte de visualización gráfica de
 > como en la ilustración—, y escribe el XML y el SVG que `mcu-sim` y esta
 > ventana usan tal cual, validados antes con `mcu-sim --valida`. Reabre las
 > placas que ha hecho, con sus comentarios, y edita los sistemas que ya
-> existen sin tocar lo que no cambia. Su uso, en el §8 de la guía; su diseño,
+> existen sin tocar lo que no cambia. Conserva y edita, en las propiedades,
+> los elementos que una pieza admite dentro de su `<componente>`, como los
+> `<retardo>` por pin de un chip lógico, y las `<ref>`, `<transmision>`,
+> `<ilustracion>` y `<vista3d>` de una placa; y reconstruye las placas que
+> ya existen conservando sus comentarios y su dibujo, con lo que la
+> `fresadora_3020` se edita (rama `logica`). Su uso, en el §8 de la guía; su diseño,
 > fase a fase, en [`doc/analisis_build.md`](doc/analisis_build.md) (G8 a G13).
 > Está en `src/construccion/` y en los mismos paquetes que la ventana.
+
+> **Los chips lógicos de la serie 7400** (rama `logica`, fase L3 de
+> `doc/analisis_logica_7400.md` de `mcu-sim`): la ilustración pinta el
+> nivel de cada patilla sobre su hilo —1, 0, X, Z o ≈ conmutando—, con un
+> color cada uno, por la unidad `nivel` de sus observables y sin saber qué es
+> un 7400.
+
+> **El analizador lógico, fase B** (rama `logica`, `doc/analisis_analizador_logico.md`
+> de `mcu-sim`): el protocolo ya trae **cada cambio** de unas sondas elegidas
+> —`T_CAPTURA` las pide, con la sintaxis de la `--sonda` de `mcu-sim`, y
+> `T_CAMBIOS` trae cada flanco en su picosegundo, con huecos dichos o con la
+> simulación esperando a la ventana— y `Sesion` lo entrega en `cambios()`
+> (`doc/protocolo.md` §4.1 y §4.2). Desde la **fase B2**, una analógica llega
+> en tramos: la exponencial de un condensador una vez, no una muestra por
+> microsegundo, y lo que no tiene ley en rectas. Y desde la **fase C**, la
+> pestaña **«Analizador»**: las sondas —con autocompletado, recordadas por
+> placa y pedidas solas antes de arrancar—, las ondas digitales y analógicas
+> con su eje, zoom y dos cursores, las medidas (periodo, frecuencia, ciclo de
+> trabajo, pulsos) y «Exportar VCD…» (`doc/guia de usuario.md` §4.5). Las
+> sondas también se eligen y se quitan **con el botón derecho en la
+> ilustración**: el menú trae las de ese punto —la pieza y la patilla—, con un
+> tick en las elegidas. Y desde la **fase D**, el **disparo** —flanco, nivel o patrón; único,
+> normal o automático; con la parte de antes que se diga y un retardo
+> desde la condición, `dly`, como en `rst=1 dly=1ms`— y las analógicas
+> como en un osciloscopio, del mínimo al máximo en cada columna. Y desde la
+> **fase E**, «Parar la simulación»: el modelo se pone en pausa en el disparo,
+> en su mismo picosegundo (`T_PARA_SI`), y «Paso» avanza un tiempo exacto con
+> cualquier ritmo (`T_AVANZA`). Y desde la **fase F**, los **decodificadores** UART,
+> SPI e I²C sobre las sondas digitales —`uart rx=PA2 baud=115200 8N1`,
+> `spi sclk=PA5 mosi=PA7 miso=PA6`, `i2c scl=PB6 sda=PB7`—, cada uno en su
+> fila, con exportación a CSV; y encima de ellos, un **segundo nivel** que lee
+> los bytes de otro —`modbus de=uart1` con su CRC, `registros de=spi1 dc=PC7`
+> o sobre un I²C, y `st7735 de=registros1`, las órdenes del controlador de la
+> TFT y lo que dibuja—, con cada mensaje y sus campos en su fila. Y desde la **fase G**, una placa trae puestos en
+> su XML, en un `<analizador>`, sus sondas, decodificadores y disparo; la
+> ventana los usa si no tiene nada guardado para ella, guarda lo que se
+> cambia y «Los de la placa» vuelve a ellos. `mcu-sim-build` lo conserva tal
+> cual.
+>
+> **Un catálogo propio de placas y sistemas**: la ventana y `mcu-sim-build`
+> guardan una lista ordenada de **carpetas de búsqueda** (*Simulación ▸
+> Carpetas de búsqueda…*; en `mcu-sim-build`, *Archivo ▸ Carpetas de
+> búsqueda…* y *Abrir del catálogo…*). Un sistema puede nombrar sus placas
+> —las de `mcu-sim` o las de otro catálogo— **por su nombre, sin ruta**
+> (`<placa id="N" fichero="nucleo_f446re.xml"/>`): se buscan junto a él y
+> luego en cada carpeta, en su orden, y con dos del mismo nombre vale el de
+> la primera. Van a `mcu-sim` como `--buscar`; el diálogo enseña el catálogo
+> que resulta, con los tapados en gris (`doc/guia de usuario.md` §3.1 y §8.3).
 
 > **Estado (2026-11-23).** Las **fases 0 a 7** del plan están hechas, y
 > **de la 9, los ejecutables**; falta la **8**, grabar y reproducir sesiones.
@@ -40,7 +93,9 @@ La **contraparte de visualización gráfica de
 >   *mcu-sim*.
 > * **Placas sin MCU**, con la sobrecorriente como alarma (plan §18), y
 >   **varias placas enchufadas** —un `<sistema>`—, también en pila
->   (plan §19 y §20).
+>   (plan §19 y §20), conectores de distinto tamaño —un chip en un zócalo
+>   mayor, con `primer_pin`— (plan §54) y placas vistas desde abajo, con el
+>   acople girado 180° (plan §55).
 > * **La ilustración** (plan §21 a §46): cada placa con su dibujo, y sobre él
 >   lo que pasa. Se ven:
 >   * los LED que brillan y los botones que se hunden;
@@ -220,7 +275,8 @@ los botones que se pulsan, los mandos que giran sobre él —la rueda gira el
 encoder del KY-040—, el aspa de un servo que gira con su ángulo y las
 pantallas que enseñan lo que enseñaría la de verdad —el TFT de 128x160, por
 `T_IMAGEN`—, y en un sistema todas las placas una al lado de otra con una
-línea por cada conector enchufado o hilo —que llega al centro de un pin
+línea por cada conector enchufado o hilo —la de un conector pequeño en uno
+grande sale de los pines que toca, y el panel dice desde qué pin— —que llega al centro de un pin
 derecho y al codo de uno acodado, con un círculo (plan §44 y §46)—, que cada placa enseña o esconde con
 su botón «Conexiones» —o todas a la vez, y en la edición se enseñan solas—.
 **Arrancando con `--edit`** (plan §45; sin él, la ilustración solo se mira),
@@ -452,7 +508,7 @@ descarguen el simulador. Eso es trabajo de la **fase 9** y está anotado allí.
 | :--- | :--- |
 | Linux, g++ 13, **Qt 6.4.2** | **Verificado**: configura, compila, enlaza y arranca (`QT_QPA_PLATFORM=offscreen`) |
 | Windows, MSYS2 UCRT64 / MinGW-w64 | **Verificado por el CI** desde el 2026-10-01 —en UCRT64 desde el 2026-11-22—: compila con el Qt de MSYS2 y pasa `ctest`. **A mano, en una máquina, no**: los intentos fallaron **por el entorno y no por el código** —la causa era que **ESET pone en cuarentena los ejecutables recién compilados**—. Las tres trampas están arriba, y hay una cuarta que llega al repartirlo: las DLL (plan §8.8) |
-| macOS, clang, Qt 6 | **Verificado por el CI** desde el 2026-10-01, con el Qt de Homebrew: compila y pasa `ctest`. A mano, no |
+| macOS, clang, Qt 6 | **Verificado por el CI** desde el 2026-10-01: compila y pasa `ctest`. En Apple Silicon con el Qt de Homebrew; en Intel, con el del instalador de Qt (la última 6.10, con `aqtinstall`), porque Homebrew ya no da paquetes hechos para x86_64 —ese cambio, del 2026-12-11, **pendiente de que el CI lo confirme**—. A mano, no |
 | La vista 3D | **Linux, verificada** con Qt 6.4.2: se dibuja en X11 (xvfb) y en Wayland (weston), también desde el AppImage. **Windows y macOS**: el CI la compila y comprueba que el paquete la carga (`--comprueba-3d`); **dibujada en una pantalla de verdad, sin verificar** |
 
 Es la misma regla que sigue `mcu-sim` y por el mismo motivo: decir lo que se ha
@@ -461,8 +517,24 @@ probado y lo que no, en vez de dar por bueno lo que parece obvio.
 **La integración continua** (`.github/workflows/ci.yml`) compila y pasa las
 pruebas en las tres plataformas de esta tabla en cada push a `main` y en cada
 pull request: Linux con el Qt del sistema (Ubuntu 24.04), Windows con MSYS2
-(UCRT64) y macOS con Homebrew, en Intel y en Apple Silicon. Pasó en las tres por primera vez el 2026-10-01, y de ahí
+(UCRT64) y macOS, en Apple Silicon con el Qt de Homebrew y en Intel con el
+del instalador de Qt. Pasó en las tres por primera vez el 2026-10-01, y de ahí
 las dos filas de arriba.
+
+**macOS Intel, sin Homebrew.** Desde septiembre de 2026 Homebrew trata macOS
+x86_64 como plataforma de tercera: no publica paquetes hechos (*bottles*) de
+lo que se actualiza. Con `qt` 6.12.1, `brew install qt` en el runner Intel
+compilaba desde las fuentes Qt y sus dependencias —CMake, Python, OpenSSL...—
+y el trabajo pasaba su hora de límite sin llegar a compilar mcu-sim-gui (CI
+del 2026-12-10). No era un fallo del código. Desde el 2026-12-11 ese trabajo
+instala la última Qt 6.10 con `aqtinstall` (los binarios de qt.io, con Qt Quick 3D y
+Qt Shader Tools) y Ninja con `pip`, sin tocar Homebrew; `ci/empaqueta-macos.sh`
+toma el Qt de `QT_PREFIX` y funciona con los dos.
+
+No vale la 6.8 LTS: sus versiones libres acaban en la 6.8.3, que hace enlazar
+con `-framework AGL`, y el SDK de macOS 26 (Xcode 26, el del runner) ya no lo
+trae —`ld: framework 'AGL' not found`, QTBUG-137687—. Qt lo arregló en la
+6.8.4 (comercial) y en la 6.9.2; de ahí la 6.10.
 
 Compila con la vista 3D en las tres (`-DMCU_SIM_GUI_3D=ON`). En Linux,
 además, la dibuja en una pantalla virtual (xvfb). Lo que el CI no ve es una
@@ -532,7 +604,8 @@ Lo que comprueba cada paquete antes de publicarse: que **arrancan** la ventana
 y `mcu-sim-build`; en Windows,
 además, que con un `PATH` sin MSYS2 todo lo que carga está en el paquete o en
 Windows —la DLL equivocada en el `PATH` es justo lo que pasaba fuera del shell
-de MSYS2—; en macOS, que nada dentro de la `.app` apunta a Homebrew; y en los
+de MSYS2—; en macOS, que nada dentro de la `.app` apunta fuera de ella —ni a Homebrew ni
+al Qt con que se compiló—; y en los
 tres, con la vista 3D, que se carga con los módulos de QML del paquete
 (`--comprueba-3d`).
 Las instrucciones para quien lo descarga están en `doc/notas_release.md`, que

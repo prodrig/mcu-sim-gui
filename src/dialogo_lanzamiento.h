@@ -65,6 +65,10 @@ public:
 
     // La configuración con lo que haya en los campos.
     Configuracion configuracion() const;
+    // La placa del catálogo de las carpetas de búsqueda: el diálogo, y lo que
+    // se escribe en el campo -su nombre si así se encuentra, si no su ruta-
+    void elige_del_catalogo(QLineEdit* e);
+    void pon_del_catalogo(QLineEdit* e, const QString& ruta);
     const ArgumentosCli& argumentos() const { return args_; }
     // Lo que va a salir, sin el ejecutable ni `--gui`. Vacía si falta algo.
     QStringList linea(QString* error = nullptr) const;
