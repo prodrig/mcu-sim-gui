@@ -508,7 +508,7 @@ descarguen el simulador. Eso es trabajo de la **fase 9** y está anotado allí.
 | :--- | :--- |
 | Linux, g++ 13, **Qt 6.4.2** | **Verificado**: configura, compila, enlaza y arranca (`QT_QPA_PLATFORM=offscreen`) |
 | Windows, MSYS2 UCRT64 / MinGW-w64 | **Verificado por el CI** desde el 2026-10-01 —en UCRT64 desde el 2026-11-22—: compila con el Qt de MSYS2 y pasa `ctest`. **A mano, en una máquina, no**: los intentos fallaron **por el entorno y no por el código** —la causa era que **ESET pone en cuarentena los ejecutables recién compilados**—. Las tres trampas están arriba, y hay una cuarta que llega al repartirlo: las DLL (plan §8.8) |
-| macOS, clang, Qt 6 | **Verificado por el CI** desde el 2026-10-01: compila y pasa `ctest`. En Apple Silicon con el Qt de Homebrew; en Intel, desde el 2026-12-11, con el del instalador de Qt (Qt 6.8 LTS, con `aqtinstall`), porque Homebrew ya no da paquetes hechos para x86_64. A mano, no |
+| macOS, clang, Qt 6 | **Verificado por el CI** desde el 2026-10-01: compila y pasa `ctest`. En Apple Silicon con el Qt de Homebrew; en Intel, con el del instalador de Qt (la última 6.10, con `aqtinstall`), porque Homebrew ya no da paquetes hechos para x86_64 —ese cambio, del 2026-12-11, **pendiente de que el CI lo confirme**—. A mano, no |
 | La vista 3D | **Linux, verificada** con Qt 6.4.2: se dibuja en X11 (xvfb) y en Wayland (weston), también desde el AppImage. **Windows y macOS**: el CI la compila y comprueba que el paquete la carga (`--comprueba-3d`); **dibujada en una pantalla de verdad, sin verificar** |
 
 Es la misma regla que sigue `mcu-sim` y por el mismo motivo: decir lo que se ha
@@ -527,9 +527,14 @@ lo que se actualiza. Con `qt` 6.12.1, `brew install qt` en el runner Intel
 compilaba desde las fuentes Qt y sus dependencias —CMake, Python, OpenSSL...—
 y el trabajo pasaba su hora de límite sin llegar a compilar mcu-sim-gui (CI
 del 2026-12-10). No era un fallo del código. Desde el 2026-12-11 ese trabajo
-instala Qt 6.8 LTS con `aqtinstall` (los binarios de qt.io, con Qt Quick 3D y
+instala la última Qt 6.10 con `aqtinstall` (los binarios de qt.io, con Qt Quick 3D y
 Qt Shader Tools) y Ninja con `pip`, sin tocar Homebrew; `ci/empaqueta-macos.sh`
 toma el Qt de `QT_PREFIX` y funciona con los dos.
+
+No vale la 6.8 LTS: sus versiones libres acaban en la 6.8.3, que hace enlazar
+con `-framework AGL`, y el SDK de macOS 26 (Xcode 26, el del runner) ya no lo
+trae —`ld: framework 'AGL' not found`, QTBUG-137687—. Qt lo arregló en la
+6.8.4 (comercial) y en la 6.9.2; de ahí la 6.10.
 
 Compila con la vista 3D en las tres (`-DMCU_SIM_GUI_3D=ON`). En Linux,
 además, la dibuja en una pantalla virtual (xvfb). Lo que el CI no ve es una

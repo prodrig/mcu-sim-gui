@@ -330,7 +330,11 @@ jobs:
             arq: x86_64
             qt: aqt
     env:
-      QT_AQT: "6.8.3"   # una LTS: la de Ubuntu 24.04 es la 6.4, y basta
+      # La serie de Qt; se instala su ultima version publicada. NO la 6.8: las
+      # versiones libres de la 6.8 acaban en la 6.8.3, que enlaza con
+      # `-framework AGL`, y el SDK de macOS 26 (Xcode 26) ya no lo trae
+      # ("ld: framework 'AGL' not found", QTBUG-137687). Arreglado en 6.9.2
+      QT_SERIE: "6.10"
     steps:
       - uses: actions/checkout@v5
 
@@ -351,6 +355,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/aqt"
           "$RUNNER_TEMP/aqt/bin/pip" install --quiet aqtinstall ninja
           echo "$RUNNER_TEMP/aqt/bin" >> "$GITHUB_PATH"
+          QT_AQT=$("$RUNNER_TEMP/aqt/bin/aqt" list-qt mac desktop --spec "$QT_SERIE" --latest-version)
+          [ -n "$QT_AQT" ] || { echo "  [FALLO] no hay Qt $QT_SERIE para macOS"; exit 1; }
           mods=$("$RUNNER_TEMP/aqt/bin/aqt" list-qt mac desktop --modules "$QT_AQT" clang_64)
           echo "modulos de Qt $QT_AQT: $mods"
           pedir=()

@@ -1745,7 +1745,7 @@ ejecutables** de las tres plataformas, igual que hace `mcu-sim` desde su
 | :--- | :--- | :--- | :--- |
 | Windows | `.zip` con la carpeta | `windeployqt6`, y las DLL que Qt arrastra en MSYS2 (ICU, HarfBuzz, FreeType...) buscadas con `ldd` hasta que no falte ninguna | que con un `PATH` sin MSYS2 todo lo que carga está en el paquete o en Windows, y que **su ventana aparece**, por el título, lanzada desde PowerShell |
 | Linux | AppImage dentro de un `.tar.gz` (para no perder el bit de ejecución) | `linuxdeploy` con su complemento de Qt | que lleva Qt dentro y que arranca; imprime el suelo de glibc (2.38, la de Ubuntu 24.04) |
-| macOS arm64 y x86_64 | `.app` en un `.zip` hecho con `ditto` | `macdeployqt`, y firma *ad hoc* (en Apple Silicon no es opcional). Qt de Homebrew en arm64; en x86_64, desde el 2026-12-11, el del instalador de Qt (6.8 LTS, `aqtinstall`), porque Homebrew ya no da *bottles* para Intel | que nada apunta fuera de la `.app` (ni a Homebrew ni al Qt de la compilación), que la firma se verifica y que arranca |
+| macOS arm64 y x86_64 | `.app` en un `.zip` hecho con `ditto` | `macdeployqt`, y firma *ad hoc* (en Apple Silicon no es opcional). Qt de Homebrew en arm64; en x86_64, desde el 2026-12-11, el del instalador de Qt (la última 6.10, `aqtinstall`; no la 6.8.3, que enlaza con el `AGL` que el SDK de macOS 26 ya no trae), porque Homebrew ya no da *bottles* para Intel | que nada apunta fuera de la `.app` (ni a Homebrew ni al Qt de la compilación), que la firma se verifica y que arranca |
 
 **La trampa de la §8.8 queda cerrada para la ventana.** Lo que le pasó al
 usuario —`hb_font_set_pterm` no encontrado en `Qt6Gui.dll`, porque había otra
