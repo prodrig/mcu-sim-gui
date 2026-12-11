@@ -1,0 +1,12 @@
+2026-12-11 10:12:20,956 - aqt.helper - DEBUG - helper 140162632255296 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_683/qt6_683/Updates.xml.sha256
+2026-12-11 10:12:24,889 - aqt.helper - DEBUG - helper 140162632255296 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_683/qt6_683/Updates.xml.sha256
+2026-12-11 10:12:29,438 - aqt.helper - DEBUG - helper 140162632255296 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_683/qt6_683/Updates.xml.sha256
+2026-12-11 10:12:34,001 - aqt.helper - DEBUG - helper 140162632255296 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_683/qt6_683/Updates.xml.sha256
+2026-12-11 10:12:38,549 - aqt.helper - DEBUG - helper 140162632255296 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_683/qt6_683/Updates.xml.sha256
+2026-12-11 10:12:43,091 - aqt.main - ERROR - installer 140162632255296 Failed to download checksum for the file 'Updates.xml' from mirrors '['https://download.qt.io']
+==============================Suggested follow-up:==============================
+* Check your internet connection
+* Consider modifying `requests.max_retries_to_retrieve_hash` in settings.ini
+* Consider modifying `mirrors.trusted_mirrors` in settings.ini (see https://aqtinstall.readthedocs.io/en/stable/configuration.html#configuration)
+* Please use 'aqt list-qt mac desktop' to show versions of Qt available.
+* Please use 'aqt list-qt mac desktop --arch <QT_VERSION>' to list valid architectures.

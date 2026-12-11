@@ -508,7 +508,7 @@ descarguen el simulador. Eso es trabajo de la **fase 9** y está anotado allí.
 | :--- | :--- |
 | Linux, g++ 13, **Qt 6.4.2** | **Verificado**: configura, compila, enlaza y arranca (`QT_QPA_PLATFORM=offscreen`) |
 | Windows, MSYS2 UCRT64 / MinGW-w64 | **Verificado por el CI** desde el 2026-10-01 —en UCRT64 desde el 2026-11-22—: compila con el Qt de MSYS2 y pasa `ctest`. **A mano, en una máquina, no**: los intentos fallaron **por el entorno y no por el código** —la causa era que **ESET pone en cuarentena los ejecutables recién compilados**—. Las tres trampas están arriba, y hay una cuarta que llega al repartirlo: las DLL (plan §8.8) |
-| macOS, clang, Qt 6 | **Verificado por el CI** desde el 2026-10-01, con el Qt de Homebrew: compila y pasa `ctest`. A mano, no |
+| macOS, clang, Qt 6 | **Verificado por el CI** desde el 2026-10-01: compila y pasa `ctest`. En Apple Silicon con el Qt de Homebrew; en Intel, desde el 2026-12-11, con el del instalador de Qt (Qt 6.8 LTS, con `aqtinstall`), porque Homebrew ya no da paquetes hechos para x86_64. A mano, no |
 | La vista 3D | **Linux, verificada** con Qt 6.4.2: se dibuja en X11 (xvfb) y en Wayland (weston), también desde el AppImage. **Windows y macOS**: el CI la compila y comprueba que el paquete la carga (`--comprueba-3d`); **dibujada en una pantalla de verdad, sin verificar** |
 
 Es la misma regla que sigue `mcu-sim` y por el mismo motivo: decir lo que se ha
@@ -517,8 +517,19 @@ probado y lo que no, en vez de dar por bueno lo que parece obvio.
 **La integración continua** (`.github/workflows/ci.yml`) compila y pasa las
 pruebas en las tres plataformas de esta tabla en cada push a `main` y en cada
 pull request: Linux con el Qt del sistema (Ubuntu 24.04), Windows con MSYS2
-(UCRT64) y macOS con Homebrew, en Intel y en Apple Silicon. Pasó en las tres por primera vez el 2026-10-01, y de ahí
+(UCRT64) y macOS, en Apple Silicon con el Qt de Homebrew y en Intel con el
+del instalador de Qt. Pasó en las tres por primera vez el 2026-10-01, y de ahí
 las dos filas de arriba.
+
+**macOS Intel, sin Homebrew.** Desde septiembre de 2026 Homebrew trata macOS
+x86_64 como plataforma de tercera: no publica paquetes hechos (*bottles*) de
+lo que se actualiza. Con `qt` 6.12.1, `brew install qt` en el runner Intel
+compilaba desde las fuentes Qt y sus dependencias —CMake, Python, OpenSSL...—
+y el trabajo pasaba su hora de límite sin llegar a compilar mcu-sim-gui (CI
+del 2026-12-10). No era un fallo del código. Desde el 2026-12-11 ese trabajo
+instala Qt 6.8 LTS con `aqtinstall` (los binarios de qt.io, con Qt Quick 3D y
+Qt Shader Tools) y Ninja con `pip`, sin tocar Homebrew; `ci/empaqueta-macos.sh`
+toma el Qt de `QT_PREFIX` y funciona con los dos.
 
 Compila con la vista 3D en las tres (`-DMCU_SIM_GUI_3D=ON`). En Linux,
 además, la dibuja en una pantalla virtual (xvfb). Lo que el CI no ve es una
@@ -588,7 +599,8 @@ Lo que comprueba cada paquete antes de publicarse: que **arrancan** la ventana
 y `mcu-sim-build`; en Windows,
 además, que con un `PATH` sin MSYS2 todo lo que carga está en el paquete o en
 Windows —la DLL equivocada en el `PATH` es justo lo que pasaba fuera del shell
-de MSYS2—; en macOS, que nada dentro de la `.app` apunta a Homebrew; y en los
+de MSYS2—; en macOS, que nada dentro de la `.app` apunta fuera de ella —ni a Homebrew ni
+al Qt con que se compiló—; y en los
 tres, con la vista 3D, que se carga con los módulos de QML del paquete
 (`--comprueba-3d`).
 Las instrucciones para quien lo descarga están en `doc/notas_release.md`, que

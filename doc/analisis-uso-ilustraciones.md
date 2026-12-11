@@ -415,6 +415,7 @@ para `QGraphicsSvgItem` (en Qt 6 son dos módulos). Para compilar:
 | Ubuntu (CI y quien compile) | `qt6-svg-dev` |
 | Windows, MSYS2 | `qt6-svg` (`pacboy qt6-svg:p`) |
 | macOS, Homebrew | ninguno: el CI instala `qt`, que ya lo trae |
+| macOS Intel, instalador de Qt (`aqtinstall`, desde el 2026-12-11) | ninguno: Qt SVG va en la instalación base |
 
 **Empaquetado.** `windeployqt` y `linuxdeploy` copian las bibliotecas de Qt
 que el ejecutable enlaza, así que `Qt6Svg` y `Qt6SvgWidgets` entran solas; en

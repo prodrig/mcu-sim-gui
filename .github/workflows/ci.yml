@@ -303,12 +303,20 @@ jobs:
           path: mcu-sim-gui-windows-x86_64-sin-3d.zip
 
   # ---------------------------------------------------------------------------
-  # macOS, con el Qt de Homebrew. Las dos arquitecturas, con los mismos
-  # runners que mcu-sim: aqui no hay codigo que dependa de ella, pero un
-  # ejecutable es de UNA, y los Mac Intel siguen en las aulas.
+  # macOS. Las dos arquitecturas, con los mismos runners que mcu-sim: aqui no
+  # hay codigo que dependa de ella, pero un ejecutable es de UNA, y los Mac
+  # Intel siguen en las aulas.
+  #
+  # EL QT: en Apple Silicon, el de Homebrew. En Intel, el del instalador de Qt
+  # (aqtinstall): desde septiembre de 2026 Homebrew no da paquetes hechos para
+  # x86_64 de lo que se actualiza, y `brew install qt` compilaba Qt, Python,
+  # CMake y medio centenar mas desde las fuentes, hasta pasar la hora del
+  # trabajo (el CI del 2026-12-10). El del instalador viene entero en una
+  # carpeta, en binarios universales; ci/empaqueta-macos.sh lo toma de
+  # QT_PREFIX, como al de Homebrew.
   # ---------------------------------------------------------------------------
   macos:
-    name: macOS ${{ matrix.arq }} (Qt de Homebrew)
+    name: macOS ${{ matrix.arq }} (Qt de ${{ matrix.qt == 'brew' && 'Homebrew' || 'qt.io' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -317,22 +325,50 @@ jobs:
         include:
           - os: macos-26
             arq: arm64
+            qt: brew
           - os: macos-26-intel
             arq: x86_64
+            qt: aqt
+    env:
+      QT_AQT: "6.8.3"   # una LTS: la de Ubuntu 24.04 es la 6.4, y basta
     steps:
       - uses: actions/checkout@v5
 
-      - name: Qt 6 y Ninja
+      - name: Qt 6 y Ninja, de Homebrew
+        if: matrix.qt == 'brew'
         # La formula `qt` trae todos los modulos, cada uno en su formula:
         # qtdeclarative, qtquick3d y qtshadertools entre ellos
         run: |
           brew install qt ninja
           brew list --versions qt
+          echo "QT_PREFIX=$(brew --prefix qt)" >> "$GITHUB_ENV"
+
+      - name: Qt 6 y Ninja, del instalador de Qt (aqtinstall)
+        if: matrix.qt == 'aqt'
+        # Sin Homebrew, que lo querria actualizar todo. Qt Quick 3D y Qt Shader
+        # Tools son modulos aparte; se piden los que la version tenga como tales
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/pip" install --quiet aqtinstall ninja
+          echo "$RUNNER_TEMP/aqt/bin" >> "$GITHUB_PATH"
+          mods=$("$RUNNER_TEMP/aqt/bin/aqt" list-qt mac desktop --modules "$QT_AQT" clang_64)
+          echo "modulos de Qt $QT_AQT: $mods"
+          pedir=()
+          for m in qtquick3d qtshadertools; do
+            echo " $mods " | grep -q " $m " && pedir+=("$m")
+          done
+          args=()
+          [ "${#pedir[@]}" -gt 0 ] && args=(-m "${pedir[@]}")
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop "$QT_AQT" clang_64 \
+              -O "$RUNNER_TEMP/Qt" "${args[@]}"
+          q="$RUNNER_TEMP/Qt/$QT_AQT/macos"
+          [ -x "$q/bin/macdeployqt" ] || { echo "  [FALLO] no hay Qt en $q"; ls "$RUNNER_TEMP/Qt/$QT_AQT"; exit 1; }
+          echo "QT_PREFIX=$q" >> "$GITHUB_ENV"
 
       - name: Compilar
         run: |
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DMCU_SIM_GUI_3D=ON \
-                -DCMAKE_PREFIX_PATH="$(brew --prefix qt)" \
+                -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
                 -DMCU_SIM_GUI_VERSION="${VERSION#v}"
           cmake --build build
 
@@ -366,7 +402,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         run: |
           cmake -G Ninja -B build-sin-3d -DCMAKE_BUILD_TYPE=Release -DMCU_SIM_GUI_3D=OFF \
-                -DCMAKE_PREFIX_PATH="$(brew --prefix qt)" \
+                -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
                 -DMCU_SIM_GUI_VERSION="${VERSION#v}"
           cmake --build build-sin-3d
           ctest --test-dir build-sin-3d --output-on-failure

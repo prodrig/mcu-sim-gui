@@ -34,7 +34,13 @@ SALIDA=${2:-mcu-sim-gui-macos-$(uname -m).zip}
 APP="$BUILD/mcu-sim-gui.app"
 [ -d "$APP" ] || { echo "  [FALLO] no hay $APP"; exit 1; }
 
+# El Qt: el de Homebrew (`brew --prefix qt`) o, con QT_PREFIX, otro -el del
+# instalador de Qt con aqtinstall, que es el del CI en Intel desde que
+# Homebrew dejo de dar paquetes hechos para x86_64 (diciembre de 2026)-.
+# Con ese, entero en una carpeta, lo de Homebrew de abajo no encuentra nada
+# que hacer y no estorba
 QT=${QT_PREFIX:-$(brew --prefix qt)}
+BREW=$(brew --prefix 2>/dev/null || echo /opt/homebrew)
 
 # --- 1. Los complementos: SOLO los que hacen falta --------------------------
 # El Qt de Homebrew viene partido en una formula por modulo (qtbase, qtsvg,
@@ -69,16 +75,17 @@ if [ "$CON_3D" = 1 ]; then
     # el de cada formula de Homebrew que los tenga (qtdeclarative, qtquick3d...)
     rutas=()
     for d in "$("$QT/bin/qtpaths" --query QT_INSTALL_QML 2>/dev/null || true)" \
-             "$QT/share/qt/qml" "$(brew --prefix)"/opt/*/share/qt/qml; do
+             "$QT/share/qt/qml" "$QT/qml" "$BREW"/opt/*/share/qt/qml; do
         [ -n "$d" ] && [ -d "$d" ] && rutas+=(-importPath "$d")
     done
     ESCANER=""
-    for f in "$QT/share/qt/libexec/qmlimportscanner" \
-             "$(brew --prefix)"/opt/*/share/qt/libexec/qmlimportscanner; do
+    for f in "$("$QT/bin/qtpaths" --query QT_INSTALL_LIBEXECS 2>/dev/null || true)/qmlimportscanner" \
+             "$QT/share/qt/libexec/qmlimportscanner" "$QT/libexec/qmlimportscanner" \
+             "$BREW"/opt/*/share/qt/libexec/qmlimportscanner; do
         [ -x "$f" ] && { ESCANER=$f; break; }
     done
-    [ -n "$ESCANER" ] || { echo "  [FALLO] no hay qmlimportscanner (formula qtdeclarative)"; exit 1; }
-    [ "${#rutas[@]}" -gt 0 ] || { echo "  [FALLO] no hay modulos de QML en Homebrew"; exit 1; }
+    [ -n "$ESCANER" ] || { echo "  [FALLO] no hay qmlimportscanner (en Homebrew, la formula qtdeclarative)"; exit 1; }
+    [ "${#rutas[@]}" -gt 0 ] || { echo "  [FALLO] no hay modulos de QML en $QT"; exit 1; }
     echo "  modulos de QML con $ESCANER, en ${rutas[*]}"
     "$ESCANER" -rootPath src "${rutas[@]}" > qml_imports.json
     # Cada modulo, sus ficheros de arriba -sus submodulos son otras entradas-,
@@ -155,7 +162,6 @@ de_homebrew() { grep -E '^(/opt/homebrew|/usr/local)/' || true; }
 # QtQuick3DHelpers, que solo usa su complemento de QML-: se busca en Homebrew
 # y se copia en Frameworks, y se repite con lo que eso traiga, como el `ldd`
 # del paquete de Windows. Lo que no se encuentre lo caza la comprobacion 3
-BREW=$(brew --prefix)
 de_fuera() {   # las dependencias de un binario que no estan en Frameworks
     otool -L "$1" | tail -n +2 | awk '{print $1}' | while IFS= read -r dep; do
         case "$dep" in
@@ -221,10 +227,11 @@ otool -l "$EXE" | grep -q '@executable_path/../Frameworks' ||
     install_name_tool -add_rpath '@executable_path/../Frameworks' "$EXE"
 
 # --- 3. Que nada apunte fuera del paquete -------------------------------------
-# Ni por ruta absoluta a Homebrew, ni por un @rpath que no este dentro
+# Ni por ruta absoluta -a Homebrew, al Qt con que se compilo o a donde sea:
+# solo valen las del sistema-, ni por un @rpath que no este dentro
 fuera=0
 while IFS= read -r f; do
-    if otool -L "$f" | tail -n +2 | grep -E '/opt/homebrew|/usr/local' ; then
+    if otool -L "$f" | tail -n +2 | awk '{print $1}' | grep -E '^/' | grep -vE '^/(System/Library|usr/lib)/' ; then
         echo "    ^ en $f"
         fuera=1
     fi
@@ -275,7 +282,7 @@ if [ "$CON_3D" = 1 ]; then
           "$APP/Contents/MacOS/$NOMBRE" --comprueba-3d 2>&1) || rc=$?
     echo "$out"
     [ "$rc" = 0 ] || { echo "  [FALLO] la vista 3D no se carga desde la .app ($rc)"; exit 1; }
-    if echo "$out" | grep '^rutas de QML' | grep -Eq '/opt/homebrew|/usr/local'; then
+    if echo "$out" | grep '^rutas de QML' | grep -Fq -e /opt/homebrew -e /usr/local -e "$QT"; then
         echo "  [FALLO] la vista 3D busca modulos de QML fuera de la .app"
         exit 1
     fi
