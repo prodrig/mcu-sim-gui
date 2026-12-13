@@ -536,6 +536,11 @@ con `-framework AGL`, y el SDK de macOS 26 (Xcode 26, el del runner) ya no lo
 trae —`ld: framework 'AGL' not found`, QTBUG-137687—. Qt lo arregló en la
 6.8.4 (comercial) y en la 6.9.2; de ahí la 6.10.
 
+**Ubuntu, `apt-get update` sin terceros.** Si falla —el 2026-12-13 el
+repositorio de Microsoft que trae la imagen del runner contestaba 403 y rompía
+el paso en mcu-sim—, el trabajo de Linux aparta los repositorios que no son
+de Ubuntu y lo repite.
+
 Compila con la vista 3D en las tres (`-DMCU_SIM_GUI_3D=ON`). En Linux,
 además, la dibuja en una pantalla virtual (xvfb). Lo que el CI no ve es una
 ventana abierta en una pantalla de verdad: eso sigue siendo a mano.

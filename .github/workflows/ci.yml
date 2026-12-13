@@ -83,7 +83,19 @@ jobs:
 
       - name: Qt 6, CMake y Ninja
         run: |
-          sudo apt-get update
+          # Los repositorios de terceros que trae la imagen del runner no
+          # hacen falta, y alguno puede romper `apt-get update` entero: el
+          # 2026-12-13 el de Microsoft (packages.microsoft.com) contestaba 403
+          # y "is no longer signed", y la etiqueta v0.8.0 fallo aqui sin
+          # compilar nada. Si falla, se apartan y se repite: solo Ubuntu.
+          if ! sudo apt-get update; then
+            echo "  [aviso] apt-get update fallo; sin los repositorios de terceros:"
+            ls /etc/apt/sources.list.d/
+            sudo mkdir -p /etc/apt/apartados
+            sudo find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name 'ubuntu*' \
+                 -exec mv -v {} /etc/apt/apartados/ \;
+            sudo apt-get update
+          fi
           sudo apt-get install -y qt6-base-dev qt6-svg-dev cmake ninja-build
           dpkg -l qt6-base-dev qt6-svg-dev | tail -2
 
