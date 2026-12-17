@@ -90,7 +90,10 @@ La **contraparte de visualización gráfica de
 > * **Y lanza el modelo ella misma**: *Simulación ▸ Lanzar mcu-sim* (Ctrl+L)
 >   abre un diálogo construido con lo que dice `mcu-sim --argumentos`, con el
 >   firmware de cada MCU; lo que el simulador escribe sale en la pestaña
->   *mcu-sim*.
+>   *mcu-sim*. Se abre en una **vista simplificada** —ejecutable, directorio,
+>   placa, `--gdb-dap`, `--port`, `--serie` y «a mano»— y el botón
+>   **Avanzado** enseña todas las opciones; lo oculto conserva su valor y
+>   cuenta igual al lanzar (plan §56).
 > * **Placas sin MCU**, con la sobrecorriente como alarma (plan §18), y
 >   **varias placas enchufadas** —un `<sistema>`—, también en pila
 >   (plan §19 y §20), conectores de distinto tamaño —un chip en un zócalo
@@ -557,7 +560,8 @@ versiona, porque las rutas son de cada máquina— y se ajusta. Lleva dónde est
 la ventana, el ritmo con el que arrancar y si la ventana va siempre encima.
 
 Nada de eso es obligatorio por fichero: **todo se puede poner también desde el
-diálogo de lanzamiento**, que la guarda al lanzar —respetando los comentarios
+diálogo de lanzamiento** —en su vista simplificada, o en la avanzada para lo
+demás—, que la guarda al lanzar —respetando los comentarios
 que tuviera—. `mcu-sim-gui` la busca en el directorio actual y, si no está, en
 el de configuración del usuario; `--config FICHERO` dice otra. Si no
 encuentra ninguna, el diálogo sale vacío y lo dice arriba: en qué sitios ha

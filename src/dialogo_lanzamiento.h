@@ -33,6 +33,14 @@
 // antes que la placa), que se enseña de muestra; lo elegido aqui pisa a los dos
 // (`--contenido=ID=FICHERO`). Si `mcu-sim` no sabe contestar, no hay filas.
 //
+// DOS VISTAS: la simplificada, por omision, y la avanzada. En la
+// simplificada solo se ven el ejecutable, el directorio, la placa, `--gdb-dap`
+// (la conexion de GDB mas rapida), `--port`, `--serie` y «a mano»; en la
+// avanzada, todo. El boton «Avanzado»/«Simplificado» (`objectName` «vista»)
+// cambia de una a otra. Lo que no se ve conserva su valor y cuenta igual en la
+// linea de ordenes: ocultar un campo no lo borra. Si `mcu-sim` no ofrece
+// alguna de esas opciones, no sale, como en la avanzada.
+//
 // Cada campo lleva de `objectName` `arg:<nombre>` («arg:placa», «arg:--ms»,
 // «arg:firmware:N/u0», «arg:sin-firmware:N/u0», «arg:contenido:N/U5»...): así lo encuentran las
 // pruebas.
@@ -42,6 +50,7 @@
 
 #include <QDialog>
 #include <QHash>
+#include <QSet>
 
 #include "argumentos.h"
 #include "configuracion.h"
@@ -81,6 +90,9 @@ public:
     // los campos. Los dos rehacen el diálogo sin perder lo escrito
     void pon_mcus(const QVector<McuCli>& m);
     void relee_mcus();
+    // La vista: simplificada (por omision) o avanzada, con todas las opciones
+    bool avanzado() const { return avanzado_; }
+    void pon_avanzado(bool si);
     const QVector<McuCli>& mcus() const { return mcus_; }
     // Las memorias no volatiles, igual: `pon_memorias` sin preguntar (pruebas);
     // se le piden a `mcu-sim` cada vez que se le piden los MCUs
@@ -95,6 +107,7 @@ private:
                            const QString& del_xml);
     QString valor(const QString& nombre) const;
     void actualiza();
+    void aplica_vista();
 
     Configuracion       cfg_;
     QString             destino_;
@@ -111,6 +124,9 @@ private:
     QLabel*             orden_ = nullptr;
     QLabel*             estado_ = nullptr;
     QPushButton*        lanzar_ = nullptr;
+    QPushButton*        vista_ = nullptr;
+    bool                avanzado_ = false;
+    QSet<QWidget*>      simples_;   // las filas de `forma_` de la vista simplificada
     QHash<QString, QWidget*> w_;
 };
 

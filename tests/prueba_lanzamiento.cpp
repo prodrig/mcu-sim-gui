@@ -140,6 +140,9 @@ int main(int argc, char** argv)
             d.show();
             QCoreApplication::processEvents();
             d.grab().save(QDir(capturas).filePath("dialogo.png"));
+            d.pon_avanzado(true);
+            QCoreApplication::processEvents();
+            d.grab().save(QDir(capturas).filePath("dialogo_avanzado.png"));
         }
     }
 

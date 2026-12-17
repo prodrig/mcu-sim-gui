@@ -3258,3 +3258,30 @@ dos placas, con el mismo giro, y lo comprueba al validar.
 `prueba_build` (la lectura y escritura, las placas del acople, el giro entre
 ellas, la cuenta de un DIP14 girado en el zócalo de 20 y lo incoherente,
 también con una pila).
+
+## 56. El diálogo de lanzamiento, simplificado y avanzado
+
+*17-12-2026.* El diálogo de lanzamiento (§7) tiene dos vistas. La
+**simplificada**, con la que se abre siempre, enseña solo el ejecutable, el
+directorio, la `placa`, la casilla `--gdb-dap` —la conexión de GDB más
+rápida—, `--port`, `--serie` y «a mano». La **avanzada**, todo lo de antes:
+el firmware de cada MCU, el contenido de las memorias y el resto de las
+opciones. Un botón junto a «Lanzar» (`objectName` «vista») pasa de una a
+otra, y su texto dice a cuál: «Avanzado» en la simplificada, «Simplificado» en
+la avanzada.
+
+* **Ocultar no es borrar**: las filas de la otra vista solo se esconden. Lo
+  que tienen sigue en `configuracion()` —y por tanto se guarda— y en
+  `linea()`, que es la que se ve abajo y la que se lanza.
+* **Qué filas** lo dice `es_simple()` en `dialogo_lanzamiento.cpp`, por
+  nombre; es la única lista de opciones escrita en el diálogo. Si `mcu-sim`
+  no ofrece alguna, no sale, igual que en la avanzada.
+* `DialogoLanzamiento::avanzado()` y `pon_avanzado()`; `construye()` vuelve
+  a aplicar la vista al rehacer los campos —otra placa, otros MCUs—, así que
+  no cambia de vista por eso. La vista no se guarda en la configuración.
+
+**Cómo se comprueba**: `prueba_argumentos` (G4: sale simplificada, con esas
+siete cosas y nada más; lo oculto cuenta igual en la línea y en la
+configuración; el botón cambia de vista y de texto; rehacer el diálogo no
+la cambia). `prueba_lanzamiento`, con capturas, guarda las dos:
+`dialogo.png` y `dialogo_avanzado.png`.

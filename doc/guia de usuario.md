@@ -56,10 +56,21 @@ lanzar se guarda todo**, y la próxima vez el diálogo sale relleno.
 | **Ejecutable** | La ruta de `mcu-sim` (`mcu-sim.exe` en Windows): `../mcu-sim/src/build/mcu-sim`, por ejemplo. En cuanto se dice, el diálogo le pide sus opciones y se rellena con ellas |
 | **Directorio** | Desde dónde se lanza: el `src/` de `mcu-sim`, donde están `placas/` y `verif/`. **La placa y el firmware se buscan aquí** |
 | **placa** | El circuito (§3.1) |
-| **firmware** | Lo que se carga en la Flash (§3.2) |
-| **contenido** de cada memoria | El fichero de donde se carga y donde se guarda lo que guarda cada memoria no volátil (§3.3) |
-| las demás | Las opciones de `mcu-sim`: depuración (§5), puerto serie (§6)... Cada una explica lo que hace al pasar el ratón por encima. La lista entera, en el [anexo A.2](#a2-las-opciones-de-mcu-sim-en-el-diálogo) |
+| **`--gdb-dap`**, **`--port`**, **`--serie`** | El servidor de GDB directo al núcleo y su puerto (§5), y adónde da cada puente serie (§6) |
+| **firmware** *(avanzado)* | Lo que se carga en la Flash (§3.2) |
+| **contenido** de cada memoria *(avanzado)* | El fichero de donde se carga y donde se guarda lo que guarda cada memoria no volátil (§3.3) |
+| las demás *(avanzado)* | Las otras opciones de `mcu-sim`: `--gdb`, `--ms`, `--mcu`... Cada una explica lo que hace al pasar el ratón por encima. La lista entera, en el [anexo A.2](#a2-las-opciones-de-mcu-sim-en-el-diálogo) |
 | **A mano** | Cualquier otro argumento, tal cual, para lo que el diálogo no ofrezca |
+
+**Dos vistas.** El diálogo se abre en la **simplificada**, con lo que se
+cambia casi siempre: **Ejecutable**, **Directorio**, **placa**, la casilla
+**`--gdb-dap`** —la conexión de GDB más rápida (§5)—, **`--port`**,
+**`--serie`** y **A mano**. El botón **Avanzado**, junto a «Lanzar», enseña
+todas las demás —el firmware, el contenido de las memorias, `--ms`, `--mcu`,
+las otras banderas...— y pasa a llamarse **Simplificado**, que vuelve a la
+corta. **Lo que se oculta no se borra**: conserva su valor, se guarda en la
+configuración y cuenta igual al lanzar, como se ve en la línea de órdenes de
+abajo. Cada vez que se abre, el diálogo sale en la simplificada.
 
 Debajo de todo se ve **la línea de órdenes que va a salir**. «Lanzar» la
 ejecuta; abajo, en la pestaña **mcu-sim**, sale todo lo que el simulador
@@ -823,7 +834,9 @@ se use. Las de hoy:
 
 Con la ventana no se ofrecen `--gui` —la pone ella—, `--buscar` —la pone ella
 también, una por cada carpeta de búsqueda (§3.1)— ni `--tiempo-real` —el
-ritmo lo dice ella—. Lo que no esté, en **A mano**. La referencia completa:
+ritmo lo dice ella—. En la vista simplificada (§3) solo salen `placa`,
+`--gdb-dap`, `--port` y `--serie`; las demás, con **Avanzado**. Lo que no
+esté, en **A mano**. La referencia completa:
 `mcu-sim --help`, y `mcu-sim --help COMPONENTE` para una pieza.
 
 ## Anexo B. El resto de la documentación

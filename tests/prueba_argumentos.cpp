@@ -16,7 +16,8 @@
 //       forma, ninguno para lo que no se ofrece, las del mismo grupo se
 //       excluyen, y la línea que va a salir; y arriba, de dónde salen los
 //       valores —o, si no había configuración, dónde se buscó y dónde se
-//       guardará—;
+//       guardará—; y las dos vistas, la simplificada por omisión y la
+//       avanzada, con lo oculto contando igual en la línea;
 //   G5  la ventana con el puerto cogido: escucha en otro sin decir nada, y una
 //       ruta de ejecutable mala se dice;
 //   G6  el firmware de cada MCU (plan §42): leer `mcu-sim --mcus`, la línea con
@@ -261,6 +262,36 @@ int main(int argc, char** argv)
                   "y la configuracion sale con lo de los campos");
         comprueba(d.linea().contains("--serie=X=memoria") && d.linea().contains("--ms=2000"),
                   "y la linea, tambien");
+
+        // Las dos vistas: simplificada por omision, avanzada con el boton. Sin
+        // ensenar el dialogo, `isVisibleTo` dice si se veria
+        auto ve = [&d](const char* n) {
+            auto* w = d.findChild<QWidget*>(n);
+            return w && w->isVisibleTo(&d);
+        };
+        auto* vista = d.findChild<QPushButton*>("vista");
+        comprueba(vista && !d.avanzado() && vista->text() == "Avanzado",
+                  "el dialogo sale en la vista simplificada, con el boton «Avanzado»");
+        comprueba(ve("arg:ejecutable") && ve("arg:directorio") && ve("arg:placa") &&
+                      ve("arg:--gdb-dap") && ve("arg:--port") && ve("arg:--serie") &&
+                      ve("arg:a_mano") && ve("catalogo"),
+                  "en ella: ejecutable, directorio, placa, --gdb-dap, --port, --serie y a mano");
+        comprueba(!ve("arg:--ms") && !ve("arg:--mcu") && !ve("arg:--ondas") && !ve("arg:--gdb") &&
+                      !ve("arg:--valida") && !ve("arg:firmware"),
+                  "y nada mas: ni --ms, ni --mcu, ni las otras banderas, ni el firmware");
+        comprueba(d.linea().contains("--ms=2000") && d.linea().contains("--mcu=STM32F405RG") &&
+                      d.configuracion().argumentos.value("firmware") == "fw.bin",
+                  "lo oculto conserva su valor y cuenta igual en la linea");
+        vista->click();
+        comprueba(d.avanzado() && vista->text() == "Simplificado" && ve("arg:--ms") &&
+                      ve("arg:--mcu") && ve("arg:--gdb") && ve("arg:firmware") && ve("arg:placa"),
+                  "«Avanzado» lo ensena todo, y el boton pasa a decir «Simplificado»");
+        d.pon_mcus({});
+        comprueba(d.avanzado() && ve("arg:--ms"), "y rehacer el dialogo no cambia de vista");
+        vista->click();
+        comprueba(!d.avanzado() && vista->text() == "Avanzado" && !ve("arg:--ms") &&
+                      ve("arg:--port"),
+                  "«Simplificado» vuelve a la de antes");
 
         // De donde salen los valores
         auto origen = [&](const Configuracion& x) {

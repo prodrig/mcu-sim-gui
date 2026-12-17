@@ -58,6 +58,15 @@ QWidget* con_examinar(QLineEdit* e, QWidget* padre, const QString& filtro,
     return w;
 }
 
+// Las opciones que salen tambien en la vista simplificada (ademas de la
+// placa, el ejecutable, el directorio y «a mano»): la conexion de GDB mas
+// rapida, su puerto y los puentes serie
+bool es_simple(const QString& nombre)
+{
+    return nombre == QLatin1String("placa") || nombre == QLatin1String("--gdb-dap") ||
+           nombre == QLatin1String("--port") || nombre == QLatin1String("--serie");
+}
+
 } // namespace
 
 DialogoLanzamiento::DialogoLanzamiento(const Configuracion& c, const QString& destino_gui,
@@ -132,6 +141,10 @@ DialogoLanzamiento::DialogoLanzamiento(const Configuracion& c, const QString& de
     caja->addWidget(orden_);
 
     auto* bb = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
+    // Simplificado por omision; el boton dice a cual se pasa
+    vista_ = bb->addButton(tr("Avanzado"), QDialogButtonBox::ActionRole);
+    vista_->setObjectName(QStringLiteral("vista"));
+    connect(vista_, &QPushButton::clicked, this, [this] { pon_avanzado(!avanzado_); });
     lanzar_ = bb->addButton(tr("Lanzar"), QDialogButtonBox::AcceptRole);
     lanzar_->setObjectName(QStringLiteral("lanzar"));
     connect(bb, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -303,6 +316,7 @@ void DialogoLanzamiento::construye()
 {
     while (forma_->rowCount() > 0) forma_->removeRow(0);
     w_.clear();
+    simples_.clear();
     const QString dir = cfg_.absoluta(dir_->text().trimmed());
 
     // Sin lista, los dos posicionales que todo mcu-sim ha tenido siempre
@@ -362,6 +376,7 @@ void DialogoLanzamiento::construye()
             static_cast<QHBoxLayout*>(fila->layout())->addWidget(cat);
             connect(cat, &QPushButton::clicked, this, [this, e] { elige_del_catalogo(e); });
         }
+        if (es_simple(p.nombre)) simples_.insert(fila);
         forma_->addRow(p.nombre, fila);
     }
 
@@ -455,6 +470,7 @@ void DialogoLanzamiento::construye()
         // El nombre y la ayuda, en el campo que tiene el valor
         w_.value(o.nombre)->setObjectName(QStringLiteral("arg:") + o.nombre);
         w_.value(o.nombre)->setToolTip(o.ayuda);
+        if (es_simple(o.nombre)) simples_.insert(w);
         if (o.unidad.isEmpty() || etiqueta.isEmpty()) forma_->addRow(etiqueta, w);
         else forma_->addRow(QStringLiteral("%1 (%2)").arg(etiqueta, o.unidad), w);
     }
@@ -474,7 +490,36 @@ void DialogoLanzamiento::construye()
                                        "como siempre.").arg(aviso_mcus_.toHtmlEscaped());
         estado_->setText(t);
     }
+    aplica_vista();
     actualiza();
+}
+
+void DialogoLanzamiento::pon_avanzado(bool si)
+{
+    avanzado_ = si;
+    aplica_vista();
+}
+
+// En la simplificada, solo las filas de `simples_`; en la avanzada, todas. Lo
+// oculto conserva su valor: `configuracion()` y `linea()` lo siguen leyendo
+void DialogoLanzamiento::aplica_vista()
+{
+    for (int i = 0; i < forma_->rowCount(); ++i) {
+        QLayoutItem* f = forma_->itemAt(i, QFormLayout::FieldRole);
+        if (!f) f = forma_->itemAt(i, QFormLayout::SpanningRole);
+        QWidget* campo = f ? f->widget() : nullptr;
+        const bool ver = avanzado_ || simples_.contains(campo);
+        if (campo) campo->setVisible(ver);
+        if (QLayoutItem* l = forma_->itemAt(i, QFormLayout::LabelRole))
+            if (l->widget()) l->widget()->setVisible(ver);
+    }
+    vista_->setText(avanzado_ ? tr("Simplificado") : tr("Avanzado"));
+    vista_->setToolTip(avanzado_
+                           ? tr("Ver solo la placa, la conexion de GDB mas rapida, el puerto y "
+                                "los puentes serie. Lo que se oculte conserva su valor y cuenta "
+                                "igual al lanzar")
+                           : tr("Ver todas las opciones de mcu-sim: el firmware, las memorias y "
+                                "las demas"));
 }
 
 QString DialogoLanzamiento::valor(const QString& nombre) const
