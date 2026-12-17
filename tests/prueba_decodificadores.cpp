@@ -475,12 +475,19 @@ int main(int argc, char** argv)
                       v.tramas(2) && v.tramas(2)->size() == 2,
                   "dos sondas y, debajo, una fila por decodificador");
         const QImage im = v.grab().toImage();
-        const QColor caja = pixel(im, v.x_de(12 * US), f2.center().y());
-        const QColor roja = pixel(im, v.x_de(26 * US), f2.center().y());
+        // El color de cada caja, junto a su punta izquierda: el texto va
+        // centrado y solo se escribe si cabe entre las dos puntas, asi que ahi
+        // no llega nunca, sea cual sea la fuente. (En el centro de la caja si
+        // llegaba: con la plataforma offscreen de Windows, sin fuentes, el
+        // texto sale mas ancho y tapaba el punto que se miraba.)
+        const QColor caja = pixel(im, v.x_de(10 * US) + 3, f2.center().y());
+        const QColor roja = pixel(im, v.x_de(25 * US) + 3, f2.center().y());
         const QColor fondo = pixel(im, v.x_de(22 * US), f2.center().y());
         comprueba(caja.blue() > 230 && caja.red() > 180 && caja.red() < 215 && roja.red() > 230 && roja.green() < 200 &&
                       fondo == v.palette().color(QPalette::Base),
-                  "una caja azul clara por byte, roja la del error, y entre medias nada");
+                  "una caja azul clara por byte, roja la del error, y entre medias nada: " +
+                      caja.name().toStdString() + " " + roja.name().toStdString() + " " +
+                      fondo.name().toStdString());
         v.pon_vista(0, 4200 * US);
         const QImage im2 = v.grab().toImage();
         int llenos = 0;
