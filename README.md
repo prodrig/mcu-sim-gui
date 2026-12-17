@@ -606,8 +606,17 @@ ejecución—, y la etiqueta añade los de sin la vista 3D y publicarlos, y solo
 si todo pasó:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.9.0 && git push origin v0.9.0
 ```
+
+**Al etiquetar, la versión de `project()` en `CMakeLists.txt` tiene que ser la
+de la etiqueta** (sin la `v`), en un commit anterior: para la `v0.9.0`,
+`VERSION 0.9.0`. El paquete de la Release
+no depende de ella —el CI le pasa la de la etiqueta con
+`-DMCU_SIM_GUI_VERSION`—, pero lo que se compila a mano sí: dice esa versión
+con «-desarrollo» detrás (`-- mcu-sim-gui 0.8.0-desarrollo` al configurar, y en
+`--version`). Se quedó en 0.2.0 desde la v0.2.0 hasta la v0.8.0, y se corrigió
+el 2026-12-17.
 
 Lo que comprueba cada paquete antes de publicarse: que **arrancan** la ventana
 y `mcu-sim-build`; en Windows,
