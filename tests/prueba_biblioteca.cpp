@@ -20,6 +20,7 @@
 
 using namespace mcusim::build;
 using prueba::comprueba;
+using prueba::abre_fichero;
 
 namespace {
 bool copia(const QString& de, const QString& a)
@@ -108,7 +109,7 @@ int main(int argc, char** argv)
         // Un fichero cambia: solo ese se relee
         QThread::msleep(20);
         QFile f(lib + "/piezas/Led.pieza.xml");
-        f.open(QIODevice::Append);
+        abre_fichero(f, QIODevice::Append);
         f.write("\n");
         f.close();
         comprueba(bi.refresca() == 1, "cambia un fichero: se relee solo ese");

@@ -34,6 +34,7 @@
 
 using namespace mcusim::build;
 using prueba::comprueba;
+using prueba::abre_fichero;
 
 namespace {
 Instancia pieza(const Catalogo& c, Entrada::Clase k, const QString& tipo, const QString& id, QPointF p)
@@ -189,7 +190,7 @@ int main(int argc, char** argv)
     if (!sim.isEmpty()) {
         const QString r = tmp.path() + "/a_mano.xml";
         QFile f(r);
-        f.open(QIODevice::WriteOnly);
+        abre_fichero(f, QIODevice::WriteOnly);
         f.write(t3.toUtf8());
         f.close();
         const Validacion v = valida_fichero(sim, r);
@@ -263,7 +264,7 @@ int main(int argc, char** argv)
         if (!sim.isEmpty()) {
             const QString r = tmp.path() + "/con_125.xml";
             QFile f(r);
-            f.open(QIODevice::WriteOnly);
+            abre_fichero(f, QIODevice::WriteOnly);
             f.write(tl.toUtf8());
             f.close();
             const Validacion v = valida_fichero(sim, r);
@@ -301,7 +302,7 @@ int main(int argc, char** argv)
     {
         const QString ruta = src + "/placas/protocolos_f407.xml";
         QFile f(ruta);
-        f.open(QIODevice::ReadOnly);
+        abre_fichero(f, QIODevice::ReadOnly);
         const QString orig = QString::fromUtf8(f.readAll());
         const PlacaLeida p = lee_placa(orig);
         comprueba(p.analizador.startsWith("<analizador>") && p.analizador.endsWith("</analizador>") &&
@@ -321,7 +322,7 @@ int main(int argc, char** argv)
         if (!sim.isEmpty()) {
             const QString r = tmp.path() + "/protocolos_f407.xml";
             QFile g(r);
-            g.open(QIODevice::WriteOnly);
+            abre_fichero(g, QIODevice::WriteOnly);
             g.write(x.toUtf8());
             g.close();
             const Validacion v = valida_fichero(sim, r, 60000, true);
@@ -334,7 +335,7 @@ int main(int argc, char** argv)
     {
         const QString ruta = src + "/placas/fresadora_3020.xml";
         QFile f(ruta);
-        f.open(QIODevice::ReadOnly);
+        abre_fichero(f, QIODevice::ReadOnly);
         const QString orig = QString::fromUtf8(f.readAll());
         const PlacaLeida p = lee_placa(orig);
         comprueba(p.transmisiones.size() == 3 && p.transmisiones[0].id == "TX" &&
@@ -371,7 +372,7 @@ int main(int argc, char** argv)
         if (!sim.isEmpty()) {
             const QString r = tmp.path() + "/fresadora.xml";
             QFile g(r);
-            g.open(QIODevice::WriteOnly);
+            abre_fichero(g, QIODevice::WriteOnly);
             g.write(x.toUtf8());
             g.close();
             const Validacion v = valida_fichero(sim, r, 60000, true);
@@ -413,7 +414,7 @@ int main(int argc, char** argv)
         comprueba(exporta(dp, c, destino).isEmpty() && !QFileInfo::exists(otra.path() + "/mi_fresadora.svg"),
                   "con dibujo propio no se escribe el compuesto");
         QFile h(destino);
-        h.open(QIODevice::ReadOnly);
+        abre_fichero(h, QIODevice::ReadOnly);
         const QString xd = QString::fromUtf8(h.readAll());
         // Relativa con las carpetas como están en el disco (en macOS el
         // temporal está bajo /var, que es /private/var)

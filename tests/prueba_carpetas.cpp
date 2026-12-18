@@ -54,7 +54,7 @@ void escribe(const QString& ruta, const QString& t)
 {
     QDir().mkpath(QFileInfo(ruta).path());
     QFile f(ruta);
-    f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+    abre_fichero(f, QIODevice::WriteOnly | QIODevice::Truncate);
     f.write(t.toUtf8());
 }
 QString placa(const QString& nombre)
@@ -65,7 +65,7 @@ QString placa(const QString& nombre)
 QString lee(const QString& r)
 {
     QFile f(r);
-    f.open(QIODevice::ReadOnly);
+    abre_fichero(f, QIODevice::ReadOnly);
     return QString::fromUtf8(f.readAll());
 }
 }

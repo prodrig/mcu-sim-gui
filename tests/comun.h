@@ -8,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QHostAddress>
 #include <QTcpSocket>
 
@@ -27,6 +28,15 @@ inline bool comprueba(bool c, const std::string& que) {
     std::printf("  [%s] %s\n", c ? "OK  " : "FALLO", que.c_str());
     std::fflush(stdout);
     return c;
+}
+
+// Abre un fichero de la prueba. Si no se abre, lo cuenta como un fallo, con
+// el porque; si se abre, no escribe nada. Para no dejar sin mirar lo que
+// devuelve QFile::open, que en Qt 6.10 es [[nodiscard]] (y avisa)
+inline bool abre_fichero(QFile& f, QIODevice::OpenMode modo) {
+    if (f.open(modo)) return true;
+    comprueba(false, "no se abre " + f.fileName().toStdString() + ": " + f.errorString().toStdString());
+    return false;
 }
 
 inline int resultado() {

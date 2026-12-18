@@ -36,6 +36,7 @@
 
 using namespace mcusim::build;
 using prueba::comprueba;
+using prueba::abre_fichero;
 
 namespace {
 
@@ -287,7 +288,7 @@ int main(int argc, char** argv)
         const QString ruta_f = tmp.path() + "/fresadora_editada.xml";
         comprueba(v.exporta_a(ruta_f, false), "se exporta");
         QFile f(ruta_f);
-        f.open(QIODevice::ReadOnly);
+        abre_fichero(f, QIODevice::ReadOnly);
         const QString x = QString::fromUtf8(f.readAll());
         comprueba(!QFileInfo::exists(tmp.path() + "/fresadora_editada.svg") &&
                       // Relativa con las carpetas como están en el disco (en macOS,
@@ -395,7 +396,7 @@ int main(int argc, char** argv)
     const QString rs = sdir + "/servo_y_shield.xml";
     comprueba(v.exporta_a(rs), "se guarda" + std::string(v.config().mcu_sim.isEmpty() ? "" : ", validado"));
     QFile fs(rs);
-    fs.open(QIODevice::ReadOnly);
+    abre_fichero(fs, QIODevice::ReadOnly);
     const QString ts_ = QString::fromUtf8(fs.readAll());
     fs.close();
     comprueba(ts_.contains("fichero=\"" + mcusim::ruta_relativa(sdir, src + "/placas/servo_sg90.xml") + "\"") &&
@@ -405,7 +406,7 @@ int main(int argc, char** argv)
     comprueba(v.abre(rs, &e) && v.modo() == VentanaBuild::EnSistema && v.sistema().placas.size() == 3,
               "y se reabre " + e.toStdString());
     comprueba(v.exporta_a(rs), "guardado otra vez sin cambios");
-    fs.open(QIODevice::ReadOnly);
+    abre_fichero(fs, QIODevice::ReadOnly);
     comprueba(QString::fromUtf8(fs.readAll()) == ts_, "los mismos bytes");
     fs.close();
 
@@ -424,7 +425,7 @@ int main(int argc, char** argv)
     const QString otra = sdir + "/copia.xml";
     comprueba(v.exporta_a(otra), "girado K, se guarda en otra carpeta");
     fs.setFileName(otra);
-    fs.open(QIODevice::ReadOnly);
+    abre_fichero(fs, QIODevice::ReadOnly);
     const QString co = QString::fromUtf8(fs.readAll());
     comprueba(co.contains("UNA NUCLEO-F446RE CON UN SERVO") && co.contains("<!-- D2,  PA10 -->") &&
                   co.contains("giro=\"90\"") &&
@@ -439,7 +440,7 @@ int main(int argc, char** argv)
     comprueba(v.exporta_a(por_nombre), "con placas/ en las carpetas de busqueda, se guarda" +
                                            std::string(v.config().mcu_sim.isEmpty() ? "" : ", validado"));
     fs.setFileName(por_nombre);
-    fs.open(QIODevice::ReadOnly);
+    abre_fichero(fs, QIODevice::ReadOnly);
     const QString pn = QString::fromUtf8(fs.readAll());
     fs.close();
     comprueba(pn.contains("fichero=\"ky040.xml\"") && pn.contains("fichero=\"nucleo_f446re.xml\"") &&

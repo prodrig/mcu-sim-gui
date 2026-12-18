@@ -213,7 +213,7 @@ int main(int argc, char** argv)
         QString e;
         const bool ok = h.exporta_vcd(f, &e);
         QFile fh(f);
-        fh.open(QIODevice::ReadOnly);
+        abre_fichero(fh, QIODevice::ReadOnly);
         const QString t = QString::fromUtf8(fh.readAll());
         comprueba(ok && t.contains("$timescale 1ps $end") && t.contains("$scope module N $end") &&
                       t.contains("$scope module u0 $end") && t.contains("$var wire 1 ! PA5 $end") &&
