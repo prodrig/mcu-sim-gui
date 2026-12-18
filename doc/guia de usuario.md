@@ -44,6 +44,32 @@ nada más abrir, con lo que se usó la última vez; con `--edit` deja además
 colocar las placas en la ilustración (§4.3). Todas las opciones, en el
 [anexo A](#anexo-a-la-línea-de-órdenes).
 
+**El menú *Ayuda*** lleva esta guía dentro del programa, sin necesidad de
+tener el código a mano. Cada entrada abre su propia ventana, que no bloquea
+la principal:
+
+| Entrada | Qué enseña |
+| :--- | :--- |
+| **Guía rápida** (**F1**) | Lo justo para lanzar una simulación y trabajar con ella: los campos de la vista simplificada del diálogo, los controles, GDB y el puerto serie |
+| **Guía de referencia** | Esta guía entera, con un índice a la izquierda |
+| **Compilación** | De dónde se obtiene el código de los dos programas, cómo se descarga, qué hace falta y cómo se compila en Windows, Linux y macOS |
+| **Acerca de** | Qué es `mcu-sim-gui`, su versión y su licencia |
+
+Si la ventana sabe dónde está `mcu-sim` —el **Ejecutable** del diálogo de
+lanzamiento existe—, aparecen cinco entradas más, entre *Compilación* y
+*Acerca de*. Lo que enseñan sale del propio `mcu-sim`, así que corresponde
+siempre al que se va a lanzar:
+
+| Entrada | Qué enseña |
+| :--- | :--- |
+| **mcu-sim guía** | Sus opciones, en una tabla por grupo con lo que hace cada una (`--argumentos`), y debajo su `--help` entero |
+| **mcu-sim sistemas** y **mcu-sim placas** | Los sistemas o las placas de las **carpetas de búsqueda** (§3.1) y de la carpeta `placas/` de `mcu-sim`. Al elegir uno: su nombre, sus MCUs, sus piezas por tipo —en un sistema, sus placas y sus hilos—, el comentario de cabecera del XML y, debajo, su dibujo. Uno tapado por otro del mismo nombre en una carpeta anterior lo dice |
+| **mcu-sim piezas** | Las piezas que `mcu-sim` sabe construir (las que exporta con `--exporta-piezas`). Al elegir una: lo que dice `mcu-sim --help TIPO` —sus terminales, sus atributos y lo que hace— y su dibujo, de la carpeta `biblioteca/piezas` de `mcu-sim` |
+| **mcu-sim acerca de** | Qué es `mcu-sim`, su versión (`--version`) y de dónde es su código |
+
+Las listas tienen un filtro arriba. El menú se rehace cada vez que se abre:
+si se cambia el ejecutable en el diálogo, la próxima vez ya sale con él.
+
 ## 3. Lanzar una simulación
 
 *Simulación ▸ Lanzar mcu-sim...* (**Ctrl+L**) abre el diálogo de lanzamiento.
@@ -254,7 +280,8 @@ la **ilustración**. Nada se mueve hasta pulsar **Arrancar**.
 | **Parar** | Termina la simulación |
 
 Arriba van **los dos relojes**, el simulado y el de pared. Abajo, la pestaña
-**Avisos** —los de la placa antes de arrancar, y los del modelo: una
+**Avisos** —primero, la versión de `mcu-sim-gui` y la del `mcu-sim` que se
+ha conectado; luego los de la placa antes de arrancar, y los del modelo: una
 sobrecorriente, una orden que no se pudo aplicar—, la pestaña **mcu-sim** y
 una por cada puente serie en memoria (§6.1).
 
@@ -620,6 +647,8 @@ problemas típicos y cómo añadir un puente a una placa propia están en
 | Síntoma | Qué mirar |
 | :--- | :--- |
 | El diálogo dice «No se pueden leer las opciones de mcu-sim» | La ruta del **Ejecutable**. Se puede lanzar igual con la placa, el firmware y lo escrito a mano |
+| La pestaña **mcu-sim** dice `opcion desconocida` | Ese `mcu-sim` es más antiguo que la ventana, que le pasa opciones que no conoce (`--buscar`, por ejemplo). La primera línea de **Avisos** y *Ayuda ▸ mcu-sim acerca de* dicen su versión; *Ayuda ▸ mcu-sim guía*, las opciones que conoce |
+| No salen las entradas de `mcu-sim` en el menú *Ayuda* | La ventana no encuentra su **Ejecutable**: ponlo en el diálogo de lanzamiento |
 | «mcu-sim ha terminado sin llegar a conectarse» | La pestaña **mcu-sim**: dice el porqué —una placa que no está, un error en el XML, un firmware que no se encuentra—. Las rutas son relativas al **Directorio** |
 | No pasa nada en la ilustración ni en el panel | Falta **Arrancar**, o está en **Pausa** |
 | El depurador no conecta o no responde | Que la pestaña **mcu-sim** diga `escuchando en localhost:3333`, que la simulación esté arrancada y sin pausa, y en STM32CubeIDE, *GDB Hardware Debugging* con el `arm-none-eabi-gdb` de CubeIDE (§5) |

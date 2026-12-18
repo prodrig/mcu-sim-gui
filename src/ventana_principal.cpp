@@ -34,7 +34,15 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include "ayuda.h"
+#include "carpetas_busqueda.h"
 #include "dialogo_lanzamiento.h"
+#include "ventana_ayuda.h"
+
+#include <QApplication>
+#include <QGuiApplication>
+#include <QTemporaryDir>
+#include <QTextBrowser>
 #include "escena3d.h"
 #ifdef MCU_SIM_GUI_3D
 #include "vista3d.h"
@@ -282,6 +290,12 @@ void VentanaPrincipal::construye()
         cfg_.siempre_encima = si;
     });
 
+    // --- Ayuda (plan §57) ------------------------------------------------
+    menu_ayuda_ = menuBar()->addMenu(tr("A&yuda"));
+    menu_ayuda_->setObjectName(QStringLiteral("menu_ayuda"));
+    connect(menu_ayuda_, &QMenu::aboutToShow, this, &VentanaPrincipal::rehace_menu_ayuda);
+    rehace_menu_ayuda();
+
     connect(&lanz_, &Lanzador::linea, this, [this](const QString& t, bool err) {
         consola(t, err ? QStringLiteral("#c0392b") : QString());
     });
@@ -326,6 +340,12 @@ void VentanaPrincipal::construye()
         }
     });
 
+    // Plan §57: las dos versiones, lo primero en los avisos de cada conexión
+    connect(&ses_, &Sesion::hola_recibido, this, [this] {
+        auto* it = new QListWidgetItem(QStringLiteral("[info] ") + texto_versiones(ses_.hola()));
+        it->setData(Qt::UserRole, QStringLiteral("versiones"));
+        avisos_->insertItem(0, it);
+    });
     connect(&ses_, &Sesion::conectado, this, [this] {
         avisos_->clear();
         relojes_->clear();
@@ -1181,6 +1201,225 @@ void VentanaPrincipal::termina(quint32 motivo, qint32 codigo, quint64 t_sim_ns)
                                  .arg(por)
                                  .arg(double(t_sim_ns) / 1e6, 0, 'f', 3)
                                  .arg(codigo));
+}
+
+// --- Ayuda (plan §57) -------------------------------------------------------
+
+QString VentanaPrincipal::ejecutable_mcu_sim() const
+{
+    return Lanzador::resuelve(cfg_.ejecutable_absoluto());
+}
+
+void VentanaPrincipal::rehace_menu_ayuda()
+{
+    QMenu* m = menu_ayuda_;
+    m->clear();
+    auto pon = [m](const QString& texto, const char* nombre, auto fn) {
+        QAction* a = m->addAction(texto);
+        a->setObjectName(QLatin1String(nombre));
+        QObject::connect(a, &QAction::triggered, a, fn);
+        return a;
+    };
+    pon(tr("Guía &rápida"), "ayuda_rapida", [this] { ayuda_documento(QStringLiteral("rapida")); })
+        ->setShortcut(QKeySequence::HelpContents);
+    pon(tr("Guía de &referencia"), "ayuda_referencia", [this] { ayuda_documento(QStringLiteral("referencia")); });
+    pon(tr("&Compilación"), "ayuda_compilacion", [this] { ayuda_documento(QStringLiteral("compilacion")); });
+    // Lo de mcu-sim, solo si se sabe dónde está
+    if (!ejecutable_mcu_sim().isEmpty()) {
+        m->addSeparator();
+        pon(tr("mcu-sim &guía"), "ayuda_sim_guia", [this] { ayuda_sim_guia(); });
+        pon(tr("mcu-sim &sistemas"), "ayuda_sim_sistemas", [this] { ayuda_sim_catalogo(true); });
+        pon(tr("mcu-sim &placas"), "ayuda_sim_placas", [this] { ayuda_sim_catalogo(false); });
+        pon(tr("mcu-sim p&iezas"), "ayuda_sim_piezas", [this] { ayuda_sim_piezas(); });
+        pon(tr("mcu-sim acerca &de"), "ayuda_sim_acerca", [this] { acerca_de_sim(); });
+    }
+    m->addSeparator();
+    pon(tr("&Acerca de"), "ayuda_acerca", [this] { acerca_de(); });
+}
+
+VentanaAyuda* VentanaPrincipal::ventana_de_ayuda(const QString& clave, const QString& titulo)
+{
+    VentanaAyuda* v = ayudas_.value(clave);
+    if (!v) {
+        v = new VentanaAyuda(titulo, this);
+        v->setObjectName(QStringLiteral("ayuda_") + clave);
+        ayudas_.insert(clave, v);
+    }
+    v->show();
+    v->raise();
+    v->activateWindow();
+    return v;
+}
+
+VentanaAyuda* VentanaPrincipal::ayuda_documento(const QString& clave)
+{
+    struct Doc { const char* clave; const char* titulo; const char* fichero; };
+    static const Doc docs[] = {
+        {"rapida", "Guía rápida", "qrc:/ayuda/guia_rapida.md"},
+        {"referencia", "Guía de referencia", "qrc:/ayuda/guia_de_usuario.md"},
+        {"compilacion", "Compilación", "qrc:/ayuda/compilacion.md"},
+    };
+    for (const Doc& d : docs) {
+        if (clave != QLatin1String(d.clave)) continue;
+        VentanaAyuda* v = ventana_de_ayuda(clave, tr(d.titulo));
+        v->documento(QUrl(QString::fromUtf8(d.fichero)));
+        return v;
+    }
+    return nullptr;
+}
+
+VentanaAyuda* VentanaPrincipal::ayuda_sim_guia()
+{
+    const QString exe = ejecutable_mcu_sim();
+    const QString dir = cfg_.directorio_absoluto();
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    QString e, h;
+    const QByteArray sa = Lanzador::argumentos_de(exe, dir, e);
+    ArgumentosCli a;
+    if (!sa.isEmpty() && lee_argumentos(sa, a, e)) {
+        h += html_opciones(a);
+    } else {
+        h += tr("<h2>Las opciones de mcu-sim</h2><p>No se pueden leer de <code>--argumentos</code>: "
+                "%1</p>").arg(e.toHtmlEscaped());
+    }
+    QString e2;
+    const QByteArray ayuda = Lanzador::salida_de(exe, dir, {QStringLiteral("--help")}, e2);
+    h += tr("<h2>Toda la ayuda: mcu-sim --help</h2>");
+    h += ayuda.isEmpty() ? tr("<p>No se puede leer: %1</p>").arg(e2.toHtmlEscaped())
+                         : html_pre(QString::fromLocal8Bit(ayuda));
+    QGuiApplication::restoreOverrideCursor();
+    VentanaAyuda* v = ventana_de_ayuda(QStringLiteral("sim_guia"), tr("mcu-sim guía"));
+    v->html(QStringLiteral("<p><code>%1</code></p>").arg(exe.toHtmlEscaped()) + h);
+    return v;
+}
+
+VentanaAyuda* VentanaPrincipal::ayuda_sim_catalogo(bool sistemas)
+{
+    // Las carpetas de búsqueda, y detrás la placas/ de mcu-sim
+    QStringList carpetas = cfg_.carpetas_absolutas();
+    for (const QString& c : carpetas_por_omision(ejecutable_mcu_sim(), cfg_.directorio_absoluto()))
+        if (!carpetas.contains(c)) carpetas << c;
+    QVector<EntradaCatalogo> es;
+    for (const EntradaCatalogo& x : catalogo(carpetas))
+        if (x.sistema == sistemas) es << x;
+    QStringList nombres, pistas;
+    for (const EntradaCatalogo& x : es) {
+        nombres << (x.tapada_por.isEmpty() ? x.fichero : x.fichero + tr(" (tapada)"));
+        pistas << x.ruta;
+    }
+    const QString clave = sistemas ? QStringLiteral("sim_sistemas") : QStringLiteral("sim_placas");
+    VentanaAyuda* v = ventana_de_ayuda(clave, sistemas ? tr("mcu-sim sistemas") : tr("mcu-sim placas"));
+    const QString cab = tr("%1 %2 en: %3")
+                            .arg(es.size())
+                            .arg(sistemas ? tr("sistemas") : tr("placas"))
+                            .arg(carpetas.isEmpty() ? tr("(ninguna carpeta)")
+                                                    : carpetas.join(QStringLiteral("; ")));
+    v->lista(nombres, pistas, [es, carpetas](int i, QString& h, QString& svg) {
+        const ResumenXml r = resume_xml(es.at(i).ruta, carpetas);
+        h = html_resumen(r);
+        if (!es.at(i).tapada_por.isEmpty())
+            h += tr("<p><i>Con este nombre se usa la de <code>%1</code>, que está antes en las "
+                    "carpetas de búsqueda.</i></p>").arg(es.at(i).tapada_por.toHtmlEscaped());
+        svg = r.svg;
+    }, cab);
+    return v;
+}
+
+VentanaAyuda* VentanaPrincipal::ayuda_sim_piezas()
+{
+    const QString exe = ejecutable_mcu_sim();
+    const QString dir = cfg_.directorio_absoluto();
+    const QString dibujos = carpeta_piezas(exe, dir);
+    // Las piezas que este mcu-sim sabe construir: sus fichas, exportadas a una
+    // carpeta temporal. Si no sabe exportarlas, las de su biblioteca
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    QStringList tipos;
+    QString e;
+    QTemporaryDir tmp;
+    if (tmp.isValid()) {
+        Lanzador::salida_de(exe, dir, {QStringLiteral("--exporta-piezas"), tmp.path()}, e, 30000);
+        if (e.isEmpty()) tipos = tipos_de_piezas(tmp.path());
+    }
+    QString origen = tr("las que exporta mcu-sim (--exporta-piezas)");
+    if (tipos.isEmpty()) {
+        tipos = tipos_de_piezas(dibujos);
+        origen = dibujos.isEmpty() ? tr("ninguna: mcu-sim no las exporta (%1) y no hay biblioteca/piezas")
+                                         .arg(e)
+                                   : tr("las de %1").arg(dibujos);
+    }
+    QGuiApplication::restoreOverrideCursor();
+    VentanaAyuda* v = ventana_de_ayuda(QStringLiteral("sim_piezas"), tr("mcu-sim piezas"));
+    const QString cab = tr("%1 piezas: %2.%3")
+                            .arg(tipos.size())
+                            .arg(origen)
+                            .arg(dibujos.isEmpty() ? tr(" Sin dibujos: no se encuentra biblioteca/piezas")
+                                                   : QString());
+    v->lista(tipos, {}, [this, tipos, exe, dir, dibujos](int i, QString& h, QString& svg) {
+        const QString t = tipos.at(i);
+        if (!ayuda_piezas_.contains(t)) {
+            QString e;
+            QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+            const QByteArray b = Lanzador::salida_de(exe, dir, {QStringLiteral("--help"), t}, e);
+            QGuiApplication::restoreOverrideCursor();
+            ayuda_piezas_.insert(t, b.isEmpty() ? tr("<p>No se puede leer: %1</p>").arg(e.toHtmlEscaped())
+                                                : html_pre(QString::fromLocal8Bit(b)));
+        }
+        h = ayuda_piezas_.value(t);     // empieza por su nombre, subrayado
+        const QString f = dibujos.isEmpty() ? QString() : QDir(dibujos).filePath(t + QStringLiteral(".svg"));
+        svg = QFileInfo(f).isFile() ? f : QString();
+    }, cab);
+    return v;
+}
+
+QWidget* VentanaPrincipal::acerca_de()
+{
+    auto* m = new QMessageBox(this);
+    m->setObjectName(QStringLiteral("acerca_de"));
+    m->setAttribute(Qt::WA_DeleteOnClose);
+    m->setWindowTitle(tr("Acerca de mcu-sim-gui"));
+    m->setIconPixmap(windowIcon().pixmap(64, 64));
+    m->setTextFormat(Qt::RichText);
+    m->setText(tr("<h3>mcu-sim-gui %1</h3>"
+                  "<p>La ventana de <b>mcu-sim</b>, el simulador de microcontroladores: lo lanza, "
+                  "enseña la placa —su panel, su ilustración y, si la declara, su vista 3D— y deja "
+                  "tocarla. Lleva un analizador lógico, una pestaña por cada puerto serie y, aparte, "
+                  "<b>mcu-sim-build</b>, para dibujar placas y sistemas.</p>"
+                  "<p>Software libre, con licencia AGPLv3. El código está en "
+                  "<a href='https://github.com/prodrig/mcu-sim-gui'>github.com/prodrig/mcu-sim-gui</a>.</p>"
+                  "<p><small>Qt %2</small></p>")
+                   .arg(version_gui().toHtmlEscaped(), QString::fromLatin1(qVersion())));
+    m->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    m->open();
+    return m;
+}
+
+QWidget* VentanaPrincipal::acerca_de_sim()
+{
+    const QString exe = ejecutable_mcu_sim();
+    QString e;
+    const QString v = QString::fromLocal8Bit(
+                          Lanzador::salida_de(exe, cfg_.directorio_absoluto(), {QStringLiteral("--version")}, e))
+                          .trimmed();
+    auto* m = new QMessageBox(this);
+    m->setObjectName(QStringLiteral("acerca_de_sim"));
+    m->setAttribute(Qt::WA_DeleteOnClose);
+    m->setWindowTitle(tr("Acerca de mcu-sim"));
+    m->setTextFormat(Qt::RichText);
+    m->setText(tr("<h3>%1</h3>"
+                  "<p><b>mcu-sim</b> es el simulador: un modelo en SystemC de microcontroladores "
+                  "—STM32 de ST, MSP430 y MSP432 de Texas Instruments, ESP32-C3 y ESP32-C6 de "
+                  "Espressif— y de las placas en las que van montados, con sus LEDs, botones, "
+                  "pantallas, motores y puertos serie, que ejecuta el mismo firmware que la placa "
+                  "de verdad. Se depura con GDB como con una sonda.</p>"
+                  "<p>Software libre, con licencia AGPLv3. El código está en "
+                  "<a href='https://github.com/prodrig/mcu-sim'>github.com/prodrig/mcu-sim</a>.</p>"
+                  "<p><small>%2</small></p>")
+                   .arg(v.isEmpty() ? tr("mcu-sim (versión desconocida: %1)").arg(e).toHtmlEscaped()
+                                    : v.toHtmlEscaped(),
+                        exe.toHtmlEscaped()));
+    m->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    m->open();
+    return m;
 }
 
 } // namespace mcusim

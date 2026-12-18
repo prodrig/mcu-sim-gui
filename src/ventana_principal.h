@@ -104,6 +104,7 @@
 #define MCU_SIM_GUI_VENTANA_PRINCIPAL_H
 
 #include <QMainWindow>
+#include <QPointer>
 
 #include "analizador.h"
 #include "argumentos.h"
@@ -113,11 +114,13 @@
 #include "ilustracion.h"
 #include "panel.h"
 #include "sesion.h"
+#include "ventana_ayuda.h"
 
 class QComboBox;
 class QLabel;
 class QAction;
 class QListWidget;
+class QMenu;
 class QPlainTextEdit;
 class QTabWidget;
 class QSpinBox;
@@ -128,6 +131,7 @@ class QSplitter;
 namespace mcusim {
 
 class Escena3d;
+class VentanaAyuda;
 
 class VentanaPrincipal : public QMainWindow {
     Q_OBJECT
@@ -191,6 +195,24 @@ public:
     // Pide al modelo esas sondas (T_CAPTURA) y empieza a guardar lo que llegue
     void pide_captura(const QStringList& sondas, bool completa);
     void pon_analizador_de(const PlacaGui& p);    // fase G: lo guardado, o lo de la placa
+
+    // Plan §57: el menú «Ayuda». Lo de mcu-sim solo sale si se conoce su
+    // ejecutable (`ejecutable_mcu_sim()` no vacío); el menú se rehace cada vez
+    // que se abre, por si ha cambiado la configuración
+    QMenu* menu_ayuda() const { return menu_ayuda_; }
+    void   rehace_menu_ayuda();
+    QString ejecutable_mcu_sim() const;
+    // La ventana de una entrada -«rapida», «referencia», «compilacion»,
+    // «sim_guia», «sim_sistemas», «sim_placas», «sim_piezas»-, si se ha abierto
+    VentanaAyuda* ventana_ayuda(const QString& clave) const { return ayudas_.value(clave); }
+    // Cada entrada, para las pruebas y para el menú. Devuelven su ventana
+    // (o el cuadro, en las dos «Acerca de»)
+    VentanaAyuda* ayuda_documento(const QString& clave);
+    VentanaAyuda* ayuda_sim_guia();
+    VentanaAyuda* ayuda_sim_catalogo(bool sistemas);
+    VentanaAyuda* ayuda_sim_piezas();
+    QWidget* acerca_de();
+    QWidget* acerca_de_sim();
 
 private:
     void espera_modelo();
@@ -271,6 +293,10 @@ private:
     QSplitter*    corte_     = nullptr;    // el panel arriba, las pestañas abajo
     Analizador*   analizador_ = nullptr;
     quint32       captura_   = 0;          // el id del último T_CAPTURA
+    QMenu*        menu_ayuda_ = nullptr;
+    QHash<QString, QPointer<VentanaAyuda>> ayudas_;
+    QHash<QString, QString> ayuda_piezas_;  // `mcu-sim --help TIPO`, ya pedido
+    VentanaAyuda* ventana_de_ayuda(const QString& clave, const QString& titulo);
 };
 
 } // namespace mcusim

@@ -71,6 +71,10 @@ public:
     static QByteArray memorias_de(const QString& ejecutable, const QString& directorio,
                                   const QString& placa, const QStringList& extra,
                                   QString& error, int plazo_ms = 10000);
+    // Plan §57: `ejecutable args`, igual, para la ayuda: `--version`,
+    // `--help`, `--help TIPO`, `--licencia`, `--exporta-piezas DIR`
+    static QByteArray salida_de(const QString& ejecutable, const QString& directorio,
+                                const QStringList& args, QString& error, int plazo_ms = 10000);
 
 signals:
     void linea(const QString& texto, bool de_error);

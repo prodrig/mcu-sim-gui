@@ -152,6 +152,8 @@ qt_add_library(sesion STATIC
     src/decodificadores.h
     src/decodificadores.cpp
     src/decodificadores_superiores.cpp
+    src/ayuda.h
+    src/ayuda.cpp
 )
 target_link_libraries(sesion PUBLIC transporte trazado)
 
@@ -238,8 +240,29 @@ qt_add_library(pantalla STATIC
     src/visor_ondas.cpp
     src/analizador.h
     src/analizador.cpp
+    src/ventana_ayuda.h
+    src/ventana_ayuda.cpp
 )
 target_link_libraries(pantalla PUBLIC sesion trazado carpetas_ui Qt6::Widgets Qt6::Svg Qt6::SvgWidgets)
+
+# La ayuda (plan §57): los documentos van DENTRO del ejecutable, en qrc:/ayuda.
+# La guia de referencia es doc/guia de usuario.md, con las imagenes que usa y
+# las notas de los paquetes, a las que enlaza
+set(AYUDA_IMAGENES
+    doc/img/analizador.png doc/img/analizador_disparo.png doc/img/analizador_dly.png
+    doc/img/analizador_i2c.png doc/img/analizador_parada.png doc/img/analizador_spi.png
+    doc/img/analizador_uart.png doc/img/menu_sondas.png)
+set_source_files_properties("doc/guia de usuario.md" PROPERTIES QT_RESOURCE_ALIAS guia_de_usuario.md)
+set_source_files_properties(doc/ayuda/guia_rapida.md PROPERTIES QT_RESOURCE_ALIAS guia_rapida.md)
+set_source_files_properties(doc/ayuda/compilacion.md PROPERTIES QT_RESOURCE_ALIAS compilacion.md)
+qt_add_resources(pantalla "ayuda" PREFIX "/ayuda" BASE doc FILES
+    doc/ayuda/guia_rapida.md
+    doc/ayuda/compilacion.md
+    "doc/guia de usuario.md"
+    doc/notas_release.md
+    ${AYUDA_IMAGENES})
+# La version, para «Acerca de» cuando no la ha puesto main (las pruebas)
+target_compile_definitions(sesion PRIVATE MCU_SIM_GUI_VERSION="${VERSION_ANUNCIADA}")
 
 # La vista 3D, aparte: solo con Qt Quick 3D
 if(CON_3D)
@@ -326,6 +349,7 @@ if(BUILD_TESTING)
     prueba(prueba_decodificadores tests/prueba_decodificadores.cpp pantalla)
     prueba(prueba_superiores tests/prueba_superiores.cpp pantalla)
     prueba(prueba_vista3d tests/prueba_vista3d.cpp pantalla)
+    prueba(prueba_ayuda tests/prueba_ayuda.cpp pantalla)
     prueba(prueba_biblioteca tests/prueba_biblioteca.cpp construccion)
     prueba(prueba_redes      tests/prueba_redes.cpp      construccion)
     prueba(prueba_exporta    tests/prueba_exporta.cpp    construccion)
@@ -388,6 +412,11 @@ if(BUILD_TESTING)
     add_test(NAME build COMMAND prueba_build)
     set_tests_properties(build PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
                          SKIP_RETURN_CODE 77 TIMEOUT 900)
+    # La ayuda (plan §57): las versiones en los avisos, el menu, los documentos
+    # y el resumen de las placas; con MCU_SIM y MCU_SIM_SRC, las entradas de
+    # mcu-sim contra el de verdad
+    add_test(NAME ayuda COMMAND prueba_ayuda)
+    set_tests_properties(ayuda PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
     add_test(NAME vista3d COMMAND prueba_vista3d)
     set_tests_properties(vista3d PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 900)
 endif()

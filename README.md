@@ -94,6 +94,16 @@ La **contraparte de visualización gráfica de
 >   placa, `--gdb-dap`, `--port`, `--serie` y «a mano»— y el botón
 >   **Avanzado** enseña todas las opciones; lo oculto conserva su valor y
 >   cuenta igual al lanzar (plan §56).
+> * **El menú «Ayuda»** (plan §57): una *Guía rápida*, la *Guía de
+>   referencia* —esta guía de usuario— y la *Compilación* —de dónde se
+>   obtiene el código, qué hace falta y cómo se compila—, que van **dentro
+>   del ejecutable**, con su índice; y *Acerca de*. Si la ventana sabe dónde
+>   está `mcu-sim`, cinco entradas más con lo que dice él: sus opciones
+>   (`--argumentos` y `--help`), sus **sistemas** y sus **placas** —los de
+>   las carpetas de búsqueda y los suyos, cada uno con el resumen de su XML
+>   y su dibujo—, sus **piezas** —las que exporta, con `--help TIPO` y el
+>   dibujo de su biblioteca— y su versión. Al conectarse, la primera línea
+>   de *Avisos* dice **la versión de los dos programas**.
 > * **Placas sin MCU**, con la sobrecorriente como alarma (plan §18), y
 >   **varias placas enchufadas** —un `<sistema>`—, también en pila
 >   (plan §19 y §20), conectores de distinto tamaño —un chip en un zócalo
@@ -510,7 +520,7 @@ descarguen el simulador. Eso es trabajo de la **fase 9** y está anotado allí.
 | Plataforma | Estado |
 | :--- | :--- |
 | Linux, g++ 13, **Qt 6.4.2** | **Verificado**: configura, compila, enlaza y arranca (`QT_QPA_PLATFORM=offscreen`) |
-| Windows, MSYS2 UCRT64 / MinGW-w64 | **Verificado por el CI** desde el 2026-10-01 —en UCRT64 desde el 2026-11-22—: compila con el Qt de MSYS2 y pasa `ctest`. **A mano, en una máquina, no**: los intentos fallaron **por el entorno y no por el código** —la causa era que **ESET pone en cuarentena los ejecutables recién compilados**—. Las tres trampas están arriba, y hay una cuarta que llega al repartirlo: las DLL (plan §8.8) |
+| Windows, MSYS2 UCRT64 / MinGW-w64 | **Verificado por el CI** desde el 2026-10-01 —en UCRT64 desde el 2026-11-22—: compila con el Qt de MSYS2 y pasa `ctest`. **A mano, en una máquina, el 2026-12-18**: con GCC 16.2 y el Qt de MSYS2, compila **sin avisos** y pasa `ctest`, salvo las pruebas que necesitan un `mcu-sim` de verdad (`MCU_SIM`), que no se pasaron. Los intentos anteriores fallaron **por el entorno y no por el código**: la causa era que **ESET pone en cuarentena los ejecutables recién compilados**. Las tres trampas están arriba. Hay una cuarta, que llega al repartirlo o al abrirlo fuera de la consola UCRT64: las DLL (plan §8.8). Con Qt 6.10, `QFile::open` es `[[nodiscard]]`: en las pruebas, un fichero se abre con `abre_fichero()` de `tests/comun.h`, que cuenta como fallo el que no se abre |
 | macOS, clang, Qt 6 | **Verificado por el CI** desde el 2026-10-01: compila y pasa `ctest`. En Apple Silicon con el Qt de Homebrew; en Intel, con el del instalador de Qt (la última 6.10, con `aqtinstall`), porque Homebrew ya no da paquetes hechos para x86_64 —ese cambio, del 2026-12-11, **pendiente de que el CI lo confirme**—. A mano, no |
 | La vista 3D | **Linux, verificada** con Qt 6.4.2: se dibuja en X11 (xvfb) y en Wayland (weston), también desde el AppImage. **Windows y macOS**: el CI la compila y comprueba que el paquete la carga (`--comprueba-3d`); **dibujada en una pantalla de verdad, sin verificar** |
 

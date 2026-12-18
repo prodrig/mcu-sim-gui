@@ -3285,3 +3285,77 @@ siete cosas y nada más; lo oculto cuenta igual en la línea y en la
 configuración; el botón cambia de vista y de texto; rehacer el diálogo no
 la cambia). `prueba_lanzamiento`, con capturas, guarda las dos:
 `dialogo.png` y `dialogo_avanzado.png`.
+
+## 57. El menú «Ayuda», y las versiones en «Avisos»
+
+*18-12-2026.* Por su tamaño, en cinco fases, todas hechas el mismo día.
+
+| Fase | Qué | Dónde |
+| :--- | :--- | :--- |
+| 1 | Las dos versiones en *Avisos* | `ventana_principal.cpp`, `ayuda.h` (`texto_versiones`) |
+| 2 | El menú y la ventana de ayuda; *Guía rápida*, *Guía de referencia*, *Compilación* y *Acerca de* | `ventana_ayuda.h`, `doc/ayuda/`, `CMakeLists.txt` (recursos) |
+| 3 | *mcu-sim guía* y *mcu-sim acerca de* | `ventana_principal.cpp`, `ayuda.h` (`html_opciones`), `Lanzador::salida_de` |
+| 4 | *mcu-sim sistemas* y *mcu-sim placas* | `ayuda.h` (`resume_xml`, `html_resumen`), `catalogo()` de `carpetas_busqueda.h` |
+| 5 | *mcu-sim piezas* | `ayuda.h` (`carpeta_piezas`, `tipos_de_piezas`) |
+
+**Las versiones.** `mcu-sim` ya decía la suya en `T_HOLA` (`mcu_sim=`, §3 de
+`protocolo.md`); no hacía falta nada nuevo en el protocolo. Al recibir el
+saludo, la ventana pone **la primera línea** de *Avisos*: `[info] mcu-sim-gui
+0.8.0-desarrollo · mcu-sim 0.9.0`, con `Qt::UserRole` = «versiones». Un
+`mcu-sim` que no la dice sale como «versión desconocida». La de la ventana es
+la de `QCoreApplication` (la pone `main`) o, si no la hay —las pruebas—, la
+de la compilación (`MCU_SIM_GUI_VERSION` también en la biblioteca `sesion`).
+
+**El menú.** *Ayuda* se **rehace cada vez que se abre** (`aboutToShow`): las
+entradas de `mcu-sim` dependen de que exista el ejecutable configurado
+(`ejecutable_mcu_sim()`, con `Lanzador::resuelve`), y eso cambia al aceptar el
+diálogo. El orden es *Guía rápida* (F1), *Guía de referencia*,
+*Compilación*; si se conoce `mcu-sim`, una raya y *mcu-sim guía*, *sistemas*,
+*placas*, *piezas* y *acerca de*; y otra raya y *Acerca de*.
+
+**La ventana de ayuda** (`VentanaAyuda`) es aparte y no bloquea; hay una por
+entrada y se reutiliza (`ventana_ayuda(clave)`). Tiene dos formas:
+
+* **Documento**: el texto a la derecha y, a la izquierda, un índice con sus
+  títulos de nivel 1 a 3. Los enlaces a un ancla (`#anexo-a-la-línea-de-
+  órdenes`) llevan al título que GitHub le daría ese ancla, porque el
+  Markdown de Qt no pone anclas en los títulos. Un enlace a la web se abre en
+  el navegador; uno a otro documento de la ayuda, en la misma ventana; uno a
+  lo que no viaja con el programa (`../README.md`) lo dice abajo y deja la
+  página como estaba.
+* **Lista**: un filtro y la lista a la izquierda; a la derecha, lo del
+  elegido y su SVG debajo (`VistaSvg`, a escala sin deformar). Lo de cada
+  elemento se pide **al elegirlo**: con más de doscientas piezas, abrir la
+  lista no ejecuta `mcu-sim` doscientas veces. El `--help` de cada pieza se
+  guarda la primera vez.
+
+**Los documentos van dentro del ejecutable**, en `qrc:/ayuda`
+(`qt_add_resources` sobre `pantalla`): `doc/ayuda/guia_rapida.md` y
+`doc/ayuda/compilacion.md`, nuevos; la guía de usuario como
+`guia_de_usuario.md`, con las imágenes que usa (`img/`) y `notas_release.md`,
+al que enlaza. El Markdown se lee **sin HTML** (`MarkdownNoHTML`): la guía
+tiene un `*<retardo>*` en §8.2 que, como HTML, abría una etiqueta y **se
+tragaba el resto del documento** (los anexos incluidos). Se ve con el Qt 6.4
+de Ubuntu 24.04.
+
+**Lo de mcu-sim, de mcu-sim.** Nada está escrito en la ventana:
+
+| Entrada | De dónde sale |
+| :--- | :--- |
+| *mcu-sim guía* | `--argumentos`, como una tabla por grupo (`html_opciones`), y `--help` entero |
+| *mcu-sim sistemas* / *placas* | `catalogo()` de las carpetas de búsqueda, con la `placas/` de `mcu-sim` (`carpetas_por_omision`) detrás si no está ya; cada fichero, resumido de su XML (`resume_xml`): el comentario de cabecera sin rayas ni sangría, el nombre, los MCUs, las piezas por tipo, los pines, las placas y los hilos de un sistema; y su dibujo, el de `ilustracion=` o el `.svg` del mismo nombre |
+| *mcu-sim piezas* | `--exporta-piezas` a una carpeta temporal: un `TIPO.pieza.xml` por tipo que sabe construir. Si no sabe, los de su `biblioteca/piezas`. De cada una, `--help TIPO`, y su dibujo de `biblioteca/piezas`, que se busca junto al ejecutable, encima de él (`build/` → `src/`) o en el directorio de trabajo |
+| *mcu-sim acerca de* | `--version`, en un cuadro con una descripción breve |
+
+**Cómo se comprueba**: `prueba_ayuda`.
+
+* **A1 a A3**, sin pantalla: las versiones, el resumen de una placa y de un
+  sistema, y la tabla de opciones.
+* **A4**: con el modelo falso, las versiones son la primera línea de los
+  avisos y siguen siéndolo cuando llegan los de la placa.
+* **A5 a A7**: el menú sin `mcu-sim`, los documentos (el índice, las anclas,
+  las imágenes, los enlaces y el `<retardo>`) y *Acerca de*.
+* **A8**, fuera de Windows: un `mcu-sim` falso, un guion de `sh`, con sus
+  cinco entradas en su sitio y cada una con lo suyo.
+* **A9**: con `MCU_SIM` y `MCU_SIM_SRC`, lo mismo contra el de verdad, con la
+  `nucleo_f446re.xml`, el `barra8_en_nucleo.xml` y la pieza `Led`.

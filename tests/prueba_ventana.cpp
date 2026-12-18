@@ -395,11 +395,14 @@ int main(int argc, char** argv)
                   "3 perdidas, que va por detras: \"" + relojes->text().toStdString() + "\"");
         m.manda(T_AVISO, bytes(CabAviso{N_ERROR, 7, 6000000ull}) + "/stm32/" + "un error");
         auto* avisos = v.findChild<QListWidget*>("avisos");
-        comprueba(espera([&] { return avisos->count() == 1; }) &&
-                  avisos->item(0)->text().contains("error") &&
-                  avisos->item(0)->text().contains("6.000 ms") &&
-                  avisos->item(0)->text().contains("/stm32/: un error"),
-                  "un T_AVISO va a la lista de avisos: nivel, instante, origen y texto");
+        // La primera línea es la de las versiones (plan §57)
+        comprueba(espera([&] { return avisos->count() == 2; }) &&
+                  avisos->item(0)->data(Qt::UserRole).toString() == "versiones" &&
+                  avisos->item(1)->text().contains("error") &&
+                  avisos->item(1)->text().contains("6.000 ms") &&
+                  avisos->item(1)->text().contains("/stm32/: un error"),
+                  "un T_AVISO va a la lista de avisos, detrás de las versiones: nivel, instante, "
+                  "origen y texto");
 
         std::printf("G4 Los mandos en marcha, y los ecos\n");
         pulsar->animateClick();
@@ -412,24 +415,24 @@ int main(int argc, char** argv)
         m.manda(T_ORDEN_HECHA, bytes(OrdenHecha{8000000ull, 9, 0, 1.f, RES_PIEZA, 0}));
         m.manda(T_ORDEN_HECHA, bytes(OrdenHecha{9000000ull, 1, 0, 1.f, RES_MANDO, 0}));
         m.manda(T_ORDEN_HECHA, bytes(OrdenHecha{9500000ull, 2, 0, 0.f, RES_TARDE, 0}));
-        comprueba(espera([&] { return v.sesion().ecos() == 5 && avisos->count() == 4; }),
+        comprueba(espera([&] { return v.sesion().ecos() == 5 && avisos->count() == 5; }),
                   "de cinco ecos, tres van a la lista de avisos: RES_OK se ve en los "
                   "indicadores, y RES_RANGO ya lo avisa el modelo");
-        if (avisos->count() == 4) {
-            comprueba(avisos->item(1)->text().contains("pieza 9") &&
-                          avisos->item(1)->text().contains("no existe esa pieza") &&
-                          avisos->item(1)->text().contains("8.000 ms"),
+        if (avisos->count() == 5) {
+            comprueba(avisos->item(2)->text().contains("pieza 9") &&
+                          avisos->item(2)->text().contains("no existe esa pieza") &&
+                          avisos->item(2)->text().contains("8.000 ms"),
                       "una pieza que no existe, con su instante: \"" +
-                          avisos->item(1)->text().toStdString() + "\"");
-            comprueba(avisos->item(2)->text().contains("LD4, mando 0") &&
-                          avisos->item(2)->text().contains("no tiene ese mando"),
-                      "un mando que no existe, nombrando la pieza por su id: \"" +
                           avisos->item(2)->text().toStdString() + "\"");
-            comprueba(avisos->item(3)->text().startsWith("[info]") &&
-                          avisos->item(3)->text().contains("B1.pulsar") &&
-                          avisos->item(3)->text().contains("tarde"),
-                      "y una que llego tarde, como informacion: \"" +
+            comprueba(avisos->item(3)->text().contains("LD4, mando 0") &&
+                          avisos->item(3)->text().contains("no tiene ese mando"),
+                      "un mando que no existe, nombrando la pieza por su id: \"" +
                           avisos->item(3)->text().toStdString() + "\"");
+            comprueba(avisos->item(4)->text().startsWith("[info]") &&
+                          avisos->item(4)->text().contains("B1.pulsar") &&
+                          avisos->item(4)->text().contains("tarde"),
+                      "y una que llego tarde, como informacion: \"" +
+                          avisos->item(4)->text().toStdString() + "\"");
         }
         m.manda(T_FIN, bytes(Fin{M_VENTANA, 0, 50110000ull}));
         comprueba(espera([&] { return v.statusBar()->currentMessage().contains("50.110"); }),
