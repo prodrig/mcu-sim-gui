@@ -3359,3 +3359,12 @@ de Ubuntu 24.04.
   cinco entradas en su sitio y cada una con lo suyo.
 * **A9**: con `MCU_SIM` y `MCU_SIM_SRC`, lo mismo contra el de verdad, con la
   `nucleo_f446re.xml`, el `barra8_en_nucleo.xml` y la pieza `Led`.
+
+**Verificado** el 2026-12-18 en las dos plataformas:
+
+* **Linux**: Qt 6.4 de Ubuntu 24.04, sin la vista 3D. `prueba_ayuda` da 40
+  de 40 con el `mcu-sim` falso y 51 de 51 con uno de verdad: 72 placas, 28
+  sistemas y 77 piezas, cada una con su dibujo. El `ctest` completo pasa.
+* **Windows**: MSYS2 UCRT64, con GCC 16.2 y el Qt 6 de MSYS2. Compila sin
+  avisos, y `ayuda` y `ventana` pasan contra el `mcu-sim` de verdad (`MCU_SIM`
+  y `MCU_SIM_SRC`).
